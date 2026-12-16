@@ -1,0 +1,9 @@
+class: Expense
+table: expense
+fields:
+  groupName: String
+  title: String
+  amount: double
+  paidBy: String
+  splitAmong: List<String>
+  createdAt: DateTime

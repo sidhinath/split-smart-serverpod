@@ -1,0 +1,30 @@
+services:
+  # Development services
+  postgres:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "8090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: split_smart
+      POSTGRES_PASSWORD: "85nH2ZOuW14dZHrtq-WN4SGIGYbvHnNM"
+    volumes:
+      - split_smart_data:/var/lib/postgresql/data
+
+
+  # Test services
+  postgres_test:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "9090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: split_smart_test
+      POSTGRES_PASSWORD: "Fp5bFgNPE--Mks_glmN_IvJMiD82rilI"
+    volumes:
+      - split_smart_test_data:/var/lib/postgresql/data
+
+
+volumes:
+  split_smart_data:
+  split_smart_test_data:

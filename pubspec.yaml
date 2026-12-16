@@ -1,0 +1,11 @@
+name: _
+publish_to: none
+
+environment:
+  sdk: '^3.12.2'
+
+workspace:
+  - split_smart_client
+  - split_smart_server
+  - split_smart_flutter
+
