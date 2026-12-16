@@ -211,6 +211,54 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
   }
 
+  Future<void> _loadSampleTripData() async {
+    final now = DateTime.now();
+    final samples = <Expense>[
+      Expense(
+        groupName: 'Manali Trip',
+        title: 'Hotel Stay',
+        amount: 4500,
+        paidBy: 'Sidhinath',
+        splitAmong: ['Sidhinath', 'Rahul', 'Aman'],
+        createdAt: now.subtract(const Duration(hours: 2)),
+      ),
+      Expense(
+        groupName: 'Manali Trip',
+        title: 'Dinner',
+        amount: 1200,
+        paidBy: 'Rahul',
+        splitAmong: ['Sidhinath', 'Rahul', 'Aman'],
+        createdAt: now.subtract(const Duration(hours: 1)),
+      ),
+      Expense(
+        groupName: 'Manali Trip',
+        title: 'Cab',
+        amount: 900,
+        paidBy: 'Aman',
+        splitAmong: ['Sidhinath', 'Rahul', 'Aman'],
+        createdAt: now,
+      ),
+    ];
+
+    setState(() {
+      _expenses = samples.reversed.toList();
+      _selectedGroup = 'All';
+      _isLoading = false;
+    });
+
+    // Best-effort persist so the demo data survives refresh when backend is reachable.
+    for (final expense in samples) {
+      try {
+        await client.expense.addExpense(expense);
+      } catch (_) {
+        // Keep local sample data visible even if saving fails.
+      }
+    }
+    if (mounted) {
+      _refreshExpensesSilently();
+    }
+  }
+
   Map<String, double> _calculateBalances(List<Expense> expenses) {
     final Map<String, double> balances = {};
     for (var exp in expenses) {
@@ -310,6 +358,21 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
     names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return names;
+  }
+
+  String _computeTopSpender(List<Expense> expenses) {
+    if (expenses.isEmpty) return '-';
+    final Map<String, double> paidTotals = {};
+    for (final exp in expenses) {
+      final payer = exp.paidBy.trim();
+      if (payer.isEmpty) continue;
+      paidTotals[payer] = (paidTotals[payer] ?? 0) + exp.amount;
+    }
+    if (paidTotals.isEmpty) return '-';
+    final topEntry = paidTotals.entries.reduce(
+      (a, b) => a.value >= b.value ? a : b,
+    );
+    return topEntry.key;
   }
 
   void _setPaidByName(TextEditingController controller, String name) {
@@ -663,6 +726,13 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
       ..sort((a, b) => b.value.compareTo(a.value));
     final settlementTransfers = _simplifyDebts(balances);
 
+    // KPI helpers
+    final totalBills = filteredExpenses.length;
+    final groupsCount = (groups.isNotEmpty && groups.first == 'All')
+        ? (groups.length - 1)
+        : groups.length;
+    final topSpender = _computeTopSpender(filteredExpenses);
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -724,21 +794,228 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                        child: _SummaryCard(
-                          totalSpend: totalSpend,
-                          balanceEntries: balanceEntries,
-                          selectedGroup: selectedGroup,
-                          settlementTransfers: settlementTransfers,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: SizedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isWide = constraints.maxWidth > 850;
+
+                      // Build expenses list widget
+                      Widget expensesListWidget() {
+                        if (filteredExpenses.isEmpty) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 72,
+                                    height: 72,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF134E4A)
+                                          : const Color(0xFFE6F4F2),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Icon(
+                                      Icons.receipt_long_outlined,
+                                      size: 36,
+                                      color: colorScheme.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    selectedGroup == 'All'
+                                        ? 'No expenses yet'
+                                        : 'No expenses in this group',
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w700,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    selectedGroup == 'All'
+                                        ? 'Add your first expense to see balances and settlements.'
+                                        : 'Try another group or add a new expense for $selectedGroup.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      color: colorScheme.onSurface.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  if (selectedGroup == 'All' &&
+                                      _expenses.isEmpty) ...[
+                                    const SizedBox(height: 20),
+                                    Container(
+                                      width: double.infinity,
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 420,
+                                      ),
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.surface,
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: isDark
+                                              ? const Color(0xFF334155)
+                                              : const Color(0xFFBFE3DD),
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: isDark ? 0.18 : 0.04,
+                                            ),
+                                            blurRadius: 14,
+                                            offset: const Offset(0, 6),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.auto_awesome_rounded,
+                                                size: 18,
+                                                color: colorScheme.primary,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                'Demo for judges',
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: colorScheme.primary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            'Load a sample Manali Trip to preview balances and settlement suggestions instantly.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              height: 1.4,
+                                              color: colorScheme.onSurface
+                                                  .withValues(alpha: 0.76),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: OutlinedButton.icon(
+                                              onPressed: _loadSampleTripData,
+                                              icon: const Icon(
+                                                Icons.auto_fix_high_rounded,
+                                              ),
+                                              label: const Text(
+                                                'Load Sample Trip Data',
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor:
+                                                    colorScheme.primary,
+                                                side: BorderSide(
+                                                  color: isDark
+                                                      ? const Color(0xFF2DD4BF)
+                                                      : const Color(0xFF0F766E),
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      vertical: 14,
+                                                    ),
+                                                textStyle: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Adds 3 expenses (Hotel, Dinner, Cab) for Sidhinath, Rahul & Aman.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              color: colorScheme.onSurface
+                                                  .withValues(alpha: 0.68),
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                        return ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                          itemCount: filteredExpenses.length,
+                          itemBuilder: (context, index) {
+                            final exp = filteredExpenses[index];
+                            return _ExpenseTile(
+                              expense: exp,
+                              onDelete: () async {
+                                final removedIndex = _expenses.indexWhere(
+                                  (e) => identical(e, exp),
+                                );
+                                final fallbackIndex = removedIndex >= 0
+                                    ? removedIndex
+                                    : _expenses.indexOf(exp);
+                                final idx = fallbackIndex;
+                                if (idx < 0) return;
+
+                                final removedExpense = _expenses[idx];
+                                setState(() {
+                                  _expenses.removeAt(idx);
+                                });
+
+                                try {
+                                  await client.expense.deleteExpense(
+                                    removedExpense,
+                                  );
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  setState(() {
+                                    final insertIndex = idx <= _expenses.length
+                                        ? idx
+                                        : _expenses.length;
+                                    _expenses.insert(
+                                      insertIndex,
+                                      removedExpense,
+                                    );
+                                  });
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Failed to delete expense: $e',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                            );
+                          },
+                        );
+                      }
+
+                      // Groups chips widget
+                      Widget groupsChipsWidget() {
+                        return SizedBox(
                           height: 48,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
@@ -787,161 +1064,208 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                               );
                             },
                           ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-                        child: Row(
+                        );
+                      }
+
+                      if (!isWide) {
+                        // Mobile/single-column layout (original)
+                        return Column(
                           children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                              child: _SummaryCard(
+                                totalSpend: totalSpend,
+                                balanceEntries: balanceEntries,
+                                selectedGroup: selectedGroup,
+                                settlementTransfers: settlementTransfers,
+                                expenses: filteredExpenses,
+                                showSettlements: true,
+                                showWhoPaysWhom: true,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: groupsChipsWidget(),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      selectedGroup == 'All'
+                                          ? 'Recent expenses'
+                                          : '$selectedGroup expenses',
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF134E4A)
+                                          : const Color(0xFFE6F4F2),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '${filteredExpenses.length} items',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? const Color(0xFF99F6E4)
+                                            : const Color(0xFF0F766E),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(child: expensesListWidget()),
+                          ],
+                        );
+                      }
+
+                      // Wide / Bento 2-column layout
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Left column (flex 4)
                             Expanded(
-                              child: Text(
-                                selectedGroup == 'All'
-                                    ? 'Recent expenses'
-                                    : '$selectedGroup expenses',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.onSurface,
+                              flex: 4,
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _SummaryCard(
+                                      totalSpend: totalSpend,
+                                      balanceEntries: balanceEntries,
+                                      selectedGroup: selectedGroup,
+                                      settlementTransfers: settlementTransfers,
+                                      expenses: filteredExpenses,
+                                      showSettlements: false,
+                                      showWhoPaysWhom: false,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: _MiniKpiCard(
+                                            title: 'Total Bills',
+                                            value: '$totalBills',
+                                            icon: Icons.receipt_long_rounded,
+                                            isDark: isDark,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: _MiniKpiCard(
+                                            title: 'Groups',
+                                            value: '$groupsCount',
+                                            icon: Icons.group_rounded,
+                                            isDark: isDark,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: _MiniKpiCard(
+                                            title: 'Top Spender',
+                                            value: topSpender,
+                                            icon: Icons.emoji_events_rounded,
+                                            isDark: isDark,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _WhoPaysWhomCard(
+                                      settlementTransfers: settlementTransfers,
+                                      balanceEntries: balanceEntries,
+                                      isDark: isDark,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF134E4A)
-                                    : const Color(0xFFE6F4F2),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '${filteredExpenses.length} items',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? const Color(0xFF99F6E4)
-                                      : const Color(0xFF0F766E),
-                                ),
+                            // Right column (flex 6)
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: groupsChipsWidget(),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      4,
+                                      8,
+                                      4,
+                                      10,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            selectedGroup == 'All'
+                                                ? 'Recent expenses'
+                                                : '$selectedGroup expenses',
+                                            style: TextStyle(
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w700,
+                                              color: colorScheme.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? const Color(0xFF134E4A)
+                                                : const Color(0xFFE6F4F2),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${filteredExpenses.length} items',
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                              color: isDark
+                                                  ? const Color(0xFF99F6E4)
+                                                  : const Color(0xFF0F766E),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(child: expensesListWidget()),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      Expanded(
-                        child: filteredExpenses.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 72,
-                                        height: 72,
-                                        decoration: BoxDecoration(
-                                          color: isDark
-                                              ? const Color(0xFF134E4A)
-                                              : const Color(0xFFE6F4F2),
-                                          borderRadius: BorderRadius.circular(
-                                            20,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          Icons.receipt_long_outlined,
-                                          size: 36,
-                                          color: colorScheme.primary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Text(
-                                        selectedGroup == 'All'
-                                            ? 'No expenses yet'
-                                            : 'No expenses in this group',
-                                        style: TextStyle(
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w700,
-                                          color: colorScheme.onSurface,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        selectedGroup == 'All'
-                                            ? 'Add your first expense to see balances and settlements.'
-                                            : 'Try another group or add a new expense for $selectedGroup.',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          color: colorScheme.onSurface
-                                              .withValues(alpha: 0.72),
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  100,
-                                ),
-                                itemCount: filteredExpenses.length,
-                                itemBuilder: (context, index) {
-                                  final exp = filteredExpenses[index];
-                                  return _ExpenseTile(
-                                    expense: exp,
-                                    onDelete: () async {
-                                      final removedIndex = _expenses.indexWhere(
-                                        (e) => identical(e, exp),
-                                      );
-                                      final fallbackIndex = removedIndex >= 0
-                                          ? removedIndex
-                                          : _expenses.indexOf(exp);
-                                      final index = fallbackIndex;
-                                      if (index < 0) return;
-
-                                      final removedExpense = _expenses[index];
-                                      setState(() {
-                                        _expenses.removeAt(index);
-                                      });
-
-                                      try {
-                                        await client.expense.deleteExpense(
-                                          removedExpense,
-                                        );
-                                      } catch (e) {
-                                        if (!mounted) return;
-                                        setState(() {
-                                          final insertIndex =
-                                              index <= _expenses.length
-                                              ? index
-                                              : _expenses.length;
-                                          _expenses.insert(
-                                            insertIndex,
-                                            removedExpense,
-                                          );
-                                        });
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'Failed to delete expense: $e',
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -977,21 +1301,120 @@ class _SettlementTransfer {
   final double amount;
 }
 
+class _CategoryBreakdown {
+  const _CategoryBreakdown({
+    required this.label,
+    required this.amount,
+    required this.color,
+    required this.icon,
+  });
+
+  final String label;
+  final double amount;
+  final Color color;
+  final IconData icon;
+}
+
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.totalSpend,
     required this.balanceEntries,
     required this.selectedGroup,
     required this.settlementTransfers,
+    required this.expenses,
+    this.showSettlements = true,
+    this.showWhoPaysWhom = true,
   });
 
   final double totalSpend;
   final List<MapEntry<String, double>> balanceEntries;
   final String selectedGroup;
   final List<_SettlementTransfer> settlementTransfers;
+  final List<Expense> expenses;
+  final bool showSettlements;
+  final bool showWhoPaysWhom;
+
+  String _categoryForTitle(String title) {
+    final t = title.toLowerCase();
+    if (t.contains('food') ||
+        t.contains('dinner') ||
+        t.contains('lunch') ||
+        t.contains('breakfast') ||
+        t.contains('cafe') ||
+        t.contains('meal') ||
+        t.contains('restaurant')) {
+      return 'Food';
+    }
+    if (t.contains('cab') ||
+        t.contains('uber') ||
+        t.contains('fuel') ||
+        t.contains('travel') ||
+        t.contains('taxi') ||
+        t.contains('bus') ||
+        t.contains('train') ||
+        t.contains('flight')) {
+      return 'Travel';
+    }
+    if (t.contains('hotel') ||
+        t.contains('room') ||
+        t.contains('rent') ||
+        t.contains('stay') ||
+        t.contains('airbnb')) {
+      return 'Stay';
+    }
+    return 'Other';
+  }
+
+  List<_CategoryBreakdown> _buildCategoryBreakdown() {
+    final totals = <String, double>{
+      'Food': 0,
+      'Travel': 0,
+      'Stay': 0,
+      'Other': 0,
+    };
+    for (final exp in expenses) {
+      final cat = _categoryForTitle(exp.title);
+      totals[cat] = (totals[cat] ?? 0) + exp.amount;
+    }
+    return [
+      _CategoryBreakdown(
+        label: 'Food',
+        amount: totals['Food'] ?? 0,
+        color: const Color(0xFFF59E0B),
+        icon: Icons.restaurant_rounded,
+      ),
+      _CategoryBreakdown(
+        label: 'Travel',
+        amount: totals['Travel'] ?? 0,
+        color: const Color(0xFF38BDF8),
+        icon: Icons.directions_car_rounded,
+      ),
+      _CategoryBreakdown(
+        label: 'Stay',
+        amount: totals['Stay'] ?? 0,
+        color: const Color(0xFFA78BFA),
+        icon: Icons.home_rounded,
+      ),
+      _CategoryBreakdown(
+        label: 'Other',
+        amount: totals['Other'] ?? 0,
+        color: const Color(0xFF34D399),
+        icon: Icons.receipt_long_rounded,
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final breakdown = _buildCategoryBreakdown();
+    final totalForBreakdown = breakdown.fold<double>(
+      0,
+      (sum, item) => sum + item.amount,
+    );
+    final visibleBreakdown = breakdown
+        .where((item) => item.amount > 0)
+        .toList();
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -1086,7 +1509,7 @@ class _SummaryCard extends StatelessWidget {
             '₹${totalSpend.toStringAsFixed(2)}',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 32,
+              fontSize: 34,
               fontWeight: FontWeight.w800,
               height: 1.1,
             ),
@@ -1097,120 +1520,419 @@ class _SummaryCard extends StatelessWidget {
                 ? 'Track shared expenses and settle up with clarity.'
                 : 'Showing balances for $selectedGroup only.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.88),
+              color: Colors.white.withValues(alpha: 0.9),
               fontSize: 16,
-              height: 1.4,
+              height: 1.45,
             ),
           ),
-          const SizedBox(height: 22),
-          const Text(
-            'Settlements',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Spending Breakdown',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                totalForBreakdown > 0 ? 'By category' : 'No data yet',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.78),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 14,
+              child: totalForBreakdown <= 0
+                  ? Container(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    )
+                  : Row(
+                      children: visibleBreakdown.map((item) {
+                        final flex = ((item.amount / totalForBreakdown) * 1000)
+                            .round()
+                            .clamp(1, 1000);
+                        return Expanded(
+                          flex: flex,
+                          child: Container(color: item.color),
+                        );
+                      }).toList(),
+                    ),
             ),
           ),
           const SizedBox(height: 12),
-          if (balanceEntries.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-              ),
-              child: Text(
-                selectedGroup == 'All'
-                    ? 'No balances yet. Add an expense to see who owes what.'
-                    : 'No balances for this group yet.',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  height: 1.4,
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: breakdown.map((item) {
+              final percent = totalForBreakdown <= 0
+                  ? 0
+                  : ((item.amount / totalForBreakdown) * 100).round();
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
                 ),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: balanceEntries.map((entry) {
-                final isPositive = entry.value >= 0;
-                final amount = entry.value.abs().toStringAsFixed(2);
-                final label = isPositive
-                    ? '${entry.key} gets ₹$amount'
-                    : '${entry.key} owes ₹$amount';
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
                   ),
-                  decoration: BoxDecoration(
-                    color: isPositive
-                        ? const Color(0xFFDCFCE7)
-                        : const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: isPositive
-                          ? const Color(0xFF86EFAC)
-                          : const Color(0xFFFCA5A5),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isPositive
-                            ? Icons.arrow_downward_rounded
-                            : Icons.arrow_upward_rounded,
-                        size: 18,
-                        color: isPositive
-                            ? const Color(0xFF166534)
-                            : const Color(0xFF991B1B),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: item.color,
+                        borderRadius: BorderRadius.circular(3),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      item.icon,
+                      size: 15,
+                      color: Colors.white.withValues(alpha: 0.9),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${item.label} $percent%',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '₹${item.amount.toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+          if (showSettlements) ...[
+            const SizedBox(height: 22),
+            const Text(
+              'Settlements',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (balanceEntries.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Text(
+                  selectedGroup == 'All'
+                      ? 'No balances yet. Add an expense to see who owes what.'
+                      : 'No balances for this group yet.',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    height: 1.4,
+                  ),
+                ),
+              )
+            else
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: balanceEntries.map((entry) {
+                  final isPositive = entry.value >= 0;
+                  final amount = entry.value.abs().toStringAsFixed(2);
+                  final label = isPositive
+                      ? '${entry.key} gets ₹$amount'
+                      : '${entry.key} owes ₹$amount';
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isPositive
+                          ? const Color(0xFFDCFCE7)
+                          : const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: isPositive
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFFFCA5A5),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isPositive
+                              ? Icons.arrow_downward_rounded
+                              : Icons.arrow_upward_rounded,
+                          size: 18,
                           color: isPositive
                               ? const Color(0xFF166534)
                               : const Color(0xFF991B1B),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+                        const SizedBox(width: 8),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isPositive
+                                ? const Color(0xFF166534)
+                                : const Color(0xFF991B1B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+          ],
+          if (showWhoPaysWhom) ...[
+            const SizedBox(height: 20),
+            const Text(
+              'Who Pays Whom',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          const SizedBox(height: 20),
-          const Text(
-            'Who Pays Whom',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
+            const SizedBox(height: 10),
+            if (settlementTransfers.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Text(
+                  balanceEntries.isEmpty
+                      ? 'No suggested payments yet.'
+                      : 'All settled. No payments needed.',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
+              )
+            else
+              Column(
+                children: settlementTransfers.map((transfer) {
+                  final amount = transfer.amount % 1 == 0
+                      ? transfer.amount.toStringAsFixed(0)
+                      : transfer.amount.toStringAsFixed(2);
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.swap_horiz_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${transfer.from} → ${transfer.to}: ₹$amount',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniKpiCard extends StatelessWidget {
+  const _MiniKpiCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.isDark,
+  });
+
+  final String title;
+  final String value;
+  final IconData icon;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF134E4A) : const Color(0xFFE6F4F2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              icon,
+              color: isDark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E),
+              size: 22,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WhoPaysWhomCard extends StatelessWidget {
+  const _WhoPaysWhomCard({
+    required this.settlementTransfers,
+    required this.balanceEntries,
+    required this.isDark,
+  });
+
+  final List<_SettlementTransfer> settlementTransfers;
+  final List<MapEntry<String, double>> balanceEntries;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Who Pays Whom',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 12),
           if (settlementTransfers.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: isDark
+                    ? const Color(0xFF0F172A)
+                    : const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                border: Border.all(color: theme.dividerColor),
               ),
               child: Text(
                 balanceEntries.isEmpty
                     ? 'No suggested payments yet.'
                     : 'All settled. No payments needed.',
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   height: 1.4,
@@ -1231,11 +1953,11 @@ class _SummaryCard extends StatelessWidget {
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
+                    color: isDark
+                        ? const Color(0xFF0F172A)
+                        : const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
-                    ),
+                    border: Border.all(color: theme.dividerColor),
                   ),
                   child: Row(
                     children: [
@@ -1243,12 +1965,16 @@ class _SummaryCard extends StatelessWidget {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.16),
+                          color: isDark
+                              ? const Color(0xFF134E4A)
+                              : const Color(0xFFE6F4F2),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.swap_horiz_rounded,
-                          color: Colors.white,
+                          color: isDark
+                              ? const Color(0xFF5EEAD4)
+                              : const Color(0xFF0F766E),
                           size: 18,
                         ),
                       ),
@@ -1256,8 +1982,8 @@ class _SummaryCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${transfer.from} → ${transfer.to}: ₹$amount',
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurface,
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                             height: 1.35,
