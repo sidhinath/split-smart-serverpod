@@ -69,4 +69,4 @@ flutter run -d chrome
 
 ## 👤 Author
 
-Built for the **Serverpod Hackathon** by **Sidhinath Kumar**.
+Built for the **Serverpod Hackathon** by **ram raghuvir**.
