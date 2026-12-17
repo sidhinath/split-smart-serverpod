@@ -23,6 +23,8 @@ abstract class Expense
     required this.paidBy,
     required this.splitAmong,
     required this.createdAt,
+    this.category,
+    this.splitDetails,
   });
 
   factory Expense({
@@ -33,6 +35,8 @@ abstract class Expense
     required String paidBy,
     required List<String> splitAmong,
     required DateTime createdAt,
+    String? category,
+    String? splitDetails,
   }) = _ExpenseImpl;
 
   factory Expense.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -48,6 +52,8 @@ abstract class Expense
       createdAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      category: jsonSerialization['category'] as String?,
+      splitDetails: jsonSerialization['splitDetails'] as String?,
     );
   }
 
@@ -68,6 +74,10 @@ abstract class Expense
 
   DateTime createdAt;
 
+  String? category;
+
+  String? splitDetails;
+
   /// Returns a shallow copy of this [Expense]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -79,6 +89,8 @@ abstract class Expense
     String? paidBy,
     List<String>? splitAmong,
     DateTime? createdAt,
+    String? category,
+    String? splitDetails,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -91,6 +103,8 @@ abstract class Expense
       'paidBy': paidBy,
       'splitAmong': splitAmong.toJson(),
       'createdAt': createdAt.toJson(),
+      if (category != null) 'category': category,
+      if (splitDetails != null) 'splitDetails': splitDetails,
     };
   }
 
@@ -105,6 +119,8 @@ abstract class Expense
       'paidBy': paidBy,
       'splitAmong': splitAmong.toJson(),
       'createdAt': createdAt.toJson(),
+      if (category != null) 'category': category,
+      if (splitDetails != null) 'splitDetails': splitDetails,
     };
   }
 
@@ -125,6 +141,8 @@ class _ExpenseImpl extends Expense {
     required String paidBy,
     required List<String> splitAmong,
     required DateTime createdAt,
+    String? category,
+    String? splitDetails,
   }) : super._(
          id: id,
          groupName: groupName,
@@ -133,6 +151,8 @@ class _ExpenseImpl extends Expense {
          paidBy: paidBy,
          splitAmong: splitAmong,
          createdAt: createdAt,
+         category: category,
+         splitDetails: splitDetails,
        );
 
   /// Returns a shallow copy of this [Expense]
@@ -147,6 +167,8 @@ class _ExpenseImpl extends Expense {
     String? paidBy,
     List<String>? splitAmong,
     DateTime? createdAt,
+    Object? category = _Undefined,
+    Object? splitDetails = _Undefined,
   }) {
     return Expense(
       id: id is int? ? id : this.id,
@@ -156,6 +178,8 @@ class _ExpenseImpl extends Expense {
       paidBy: paidBy ?? this.paidBy,
       splitAmong: splitAmong ?? this.splitAmong.map((e0) => e0).toList(),
       createdAt: createdAt ?? this.createdAt,
+      category: category is String? ? category : this.category,
+      splitDetails: splitDetails is String? ? splitDetails : this.splitDetails,
     );
   }
 }

@@ -7,3 +7,5 @@ fields:
   paidBy: String
   splitAmong: List<String>
   createdAt: DateTime
+  category: String?
+  splitDetails: String?

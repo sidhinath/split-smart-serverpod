@@ -21,8 +21,10 @@ import 'package:split_smart_server/src/generated/expenses/expense.dart'
     as _il7y9n20;
 import 'expenses/expense.dart' as _irrz92md;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'members/member_profile.dart' as _iz33r6vw;
 export 'expenses/expense.dart';
 export 'greetings/greeting.dart';
+export 'members/member_profile.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -39,8 +41,10 @@ class Protocol extends _is.DatabaseSerializationManager
         types: const [
           _is.getType<_irrz92md.Expense>,
           _is.getType<_izw8z7ou.Greeting>,
+          _is.getType<_iz33r6vw.MemberProfile>,
           _is.getType<_irrz92md.Expense?>,
           _is.getType<_izw8z7ou.Greeting?>,
+          _is.getType<_iz33r6vw.MemberProfile?>,
           _is.getType<List<String>>,
           _is.getType<List<_il7y9n20.Expense>>,
         ],
@@ -52,6 +56,7 @@ class Protocol extends _is.DatabaseSerializationManager
         classNames: const [
           'Expense',
           'Greeting',
+          'MemberProfile',
         ],
       );
 
@@ -112,6 +117,18 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'DateTime',
         ),
+        _isp.ColumnDefinition(
+          name: 'category',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'splitDetails',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [],
       indexes: [],
@@ -149,11 +166,18 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _iz33r6vw.MemberProfile) {
+      return _iz33r6vw.MemberProfile.fromJson(data) as T;
+    }
     if (t == _is.getType<_irrz92md.Expense?>()) {
       return (data != null ? _irrz92md.Expense.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iz33r6vw.MemberProfile?>()) {
+      return (data != null ? _iz33r6vw.MemberProfile.fromJson(data) : null)
+          as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -181,6 +205,7 @@ class Protocol extends _is.DatabaseSerializationManager
     return switch (type) {
       _irrz92md.Expense => 'Expense',
       _izw8z7ou.Greeting => 'Greeting',
+      _iz33r6vw.MemberProfile => 'MemberProfile',
       _ => null,
     };
   }
@@ -199,6 +224,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Expense';
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _iz33r6vw.MemberProfile():
+        return 'MemberProfile';
     }
     className = _iais.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -230,6 +257,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
+    }
+    if (dataClassName == 'MemberProfile') {
+      return deserialize<_iz33r6vw.MemberProfile>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iais.Protocol().deserializeByClassName({

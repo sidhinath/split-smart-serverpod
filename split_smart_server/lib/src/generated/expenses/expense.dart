@@ -24,6 +24,8 @@ abstract class Expense
     required this.paidBy,
     required this.splitAmong,
     required this.createdAt,
+    this.category,
+    this.splitDetails,
   });
 
   factory Expense({
@@ -34,6 +36,8 @@ abstract class Expense
     required String paidBy,
     required List<String> splitAmong,
     required DateTime createdAt,
+    String? category,
+    String? splitDetails,
   }) = _ExpenseImpl;
 
   factory Expense.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +53,8 @@ abstract class Expense
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      category: jsonSerialization['category'] as String?,
+      splitDetails: jsonSerialization['splitDetails'] as String?,
     );
   }
 
@@ -71,6 +77,10 @@ abstract class Expense
 
   DateTime createdAt;
 
+  String? category;
+
+  String? splitDetails;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -85,6 +95,8 @@ abstract class Expense
     String? paidBy,
     List<String>? splitAmong,
     DateTime? createdAt,
+    String? category,
+    String? splitDetails,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -97,6 +109,8 @@ abstract class Expense
       'paidBy': paidBy,
       'splitAmong': splitAmong.toJson(),
       'createdAt': createdAt.toJson(),
+      if (category != null) 'category': category,
+      if (splitDetails != null) 'splitDetails': splitDetails,
     };
   }
 
@@ -111,6 +125,8 @@ abstract class Expense
       'paidBy': paidBy,
       'splitAmong': splitAmong.toJson(),
       'createdAt': createdAt.toJson(),
+      if (category != null) 'category': category,
+      if (splitDetails != null) 'splitDetails': splitDetails,
     };
   }
 
@@ -153,6 +169,8 @@ class _ExpenseImpl extends Expense {
     required String paidBy,
     required List<String> splitAmong,
     required DateTime createdAt,
+    String? category,
+    String? splitDetails,
   }) : super._(
          id: id,
          groupName: groupName,
@@ -161,6 +179,8 @@ class _ExpenseImpl extends Expense {
          paidBy: paidBy,
          splitAmong: splitAmong,
          createdAt: createdAt,
+         category: category,
+         splitDetails: splitDetails,
        );
 
   /// Returns a shallow copy of this [Expense]
@@ -175,6 +195,8 @@ class _ExpenseImpl extends Expense {
     String? paidBy,
     List<String>? splitAmong,
     DateTime? createdAt,
+    Object? category = _Undefined,
+    Object? splitDetails = _Undefined,
   }) {
     return Expense(
       id: id is int? ? id : this.id,
@@ -184,6 +206,8 @@ class _ExpenseImpl extends Expense {
       paidBy: paidBy ?? this.paidBy,
       splitAmong: splitAmong ?? this.splitAmong.map((e0) => e0).toList(),
       createdAt: createdAt ?? this.createdAt,
+      category: category is String? ? category : this.category,
+      splitDetails: splitDetails is String? ? splitDetails : this.splitDetails,
     );
   }
 }
@@ -222,6 +246,17 @@ class ExpenseUpdateTable extends _is.UpdateTable<ExpenseTable> {
         table.createdAt,
         value,
       );
+
+  _is.ColumnValue<String, String> category(String? value) => _is.ColumnValue(
+    table.category,
+    value,
+  );
+
+  _is.ColumnValue<String, String> splitDetails(String? value) =>
+      _is.ColumnValue(
+        table.splitDetails,
+        value,
+      );
 }
 
 class ExpenseTable extends _is.Table<int?> {
@@ -251,6 +286,14 @@ class ExpenseTable extends _is.Table<int?> {
       'createdAt',
       this,
     );
+    category = _is.ColumnString(
+      'category',
+      this,
+    );
+    splitDetails = _is.ColumnString(
+      'splitDetails',
+      this,
+    );
   }
 
   late final ExpenseUpdateTable updateTable;
@@ -267,6 +310,10 @@ class ExpenseTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime createdAt;
 
+  late final _is.ColumnString category;
+
+  late final _is.ColumnString splitDetails;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -276,6 +323,8 @@ class ExpenseTable extends _is.Table<int?> {
     paidBy,
     splitAmong,
     createdAt,
+    category,
+    splitDetails,
   ];
 }
 

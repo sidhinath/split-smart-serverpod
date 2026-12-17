@@ -20,8 +20,10 @@ import 'package:split_smart_client/src/protocol/expenses/expense.dart'
     as _im81wtrb;
 import 'expenses/expense.dart' as _irrz92md;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'members/member_profile.dart' as _iz33r6vw;
 export 'expenses/expense.dart';
 export 'greetings/greeting.dart';
+export 'members/member_profile.dart';
 export 'client.dart';
 
 class Protocol extends _isc.SerializationManager
@@ -39,8 +41,10 @@ class Protocol extends _isc.SerializationManager
         types: const [
           _isc.getType<_irrz92md.Expense>,
           _isc.getType<_izw8z7ou.Greeting>,
+          _isc.getType<_iz33r6vw.MemberProfile>,
           _isc.getType<_irrz92md.Expense?>,
           _isc.getType<_izw8z7ou.Greeting?>,
+          _isc.getType<_iz33r6vw.MemberProfile?>,
           _isc.getType<List<String>>,
           _isc.getType<List<_im81wtrb.Expense>>,
         ],
@@ -51,6 +55,7 @@ class Protocol extends _isc.SerializationManager
         classNames: const [
           'Expense',
           'Greeting',
+          'MemberProfile',
         ],
       );
 
@@ -84,11 +89,18 @@ class Protocol extends _isc.SerializationManager
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _iz33r6vw.MemberProfile) {
+      return _iz33r6vw.MemberProfile.fromJson(data) as T;
+    }
     if (t == _isc.getType<_irrz92md.Expense?>()) {
       return (data != null ? _irrz92md.Expense.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iz33r6vw.MemberProfile?>()) {
+      return (data != null ? _iz33r6vw.MemberProfile.fromJson(data) : null)
+          as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -116,6 +128,7 @@ class Protocol extends _isc.SerializationManager
     return switch (type) {
       _irrz92md.Expense => 'Expense',
       _izw8z7ou.Greeting => 'Greeting',
+      _iz33r6vw.MemberProfile => 'MemberProfile',
       _ => null,
     };
   }
@@ -134,6 +147,8 @@ class Protocol extends _isc.SerializationManager
         return 'Expense';
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _iz33r6vw.MemberProfile():
+        return 'MemberProfile';
     }
     className = _iaic.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -161,6 +176,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
+    }
+    if (dataClassName == 'MemberProfile') {
+      return deserialize<_iz33r6vw.MemberProfile>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iaic.Protocol().deserializeByClassName({
