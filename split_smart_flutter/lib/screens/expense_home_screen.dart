@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:split_smart_client/split_smart_client.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -244,6 +246,101 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     return trimmed;
   }
 
+  bool get _isDesktopPlatform {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux;
+  }
+
+  Future<void> _showUpiFallbackDialog({
+    required String upiId,
+    required String payeeName,
+    required double amount,
+    required String upiUri,
+  }) async {
+    if (!mounted) return;
+    final amountLabel = amount % 1 == 0
+        ? amount.toStringAsFixed(0)
+        : amount.toStringAsFixed(2);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return AlertDialog(
+          title: const Text('Pay via UPI'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  'Pay $payeeName ₹$amountLabel',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: theme.dividerColor),
+                  ),
+                  child: SelectableText(
+                    upiId,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      await Clipboard.setData(ClipboardData(text: upiId));
+                      if (!dialogContext.mounted) return;
+                      messenger.showSnackBar(
+                        const SnackBar(content: Text('UPI ID copied')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copy UPI ID'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Open your UPI app and paste this ID to pay.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _payViaUpi(_SettlementTransfer transfer) async {
     final upiId = await _getOrPromptUpiId(transfer.to);
     if (upiId == null) return;
@@ -258,20 +355,35 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     );
     final uri = Uri.parse(uriString);
 
+    if (_isDesktopPlatform) {
+      await _showUpiFallbackDialog(
+        upiId: upiId,
+        payeeName: transfer.to,
+        amount: transfer.amount,
+        upiUri: uriString,
+      );
+      return;
+    }
+
     try {
       final launched = await launchUrl(
         uri,
         mode: LaunchMode.externalApplication,
       );
-      if (!launched && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open a UPI app.')),
+      if (!launched) {
+        await _showUpiFallbackDialog(
+          upiId: upiId,
+          payeeName: transfer.to,
+          amount: transfer.amount,
+          upiUri: uriString,
         );
       }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not launch UPI payment: $e')),
+    } catch (_) {
+      await _showUpiFallbackDialog(
+        upiId: upiId,
+        payeeName: transfer.to,
+        amount: transfer.amount,
+        upiUri: uriString,
       );
     }
   }
@@ -2101,36 +2213,47 @@ class _SummaryCard extends StatelessWidget {
                         color: Colors.white.withValues(alpha: 0.14),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            Icons.swap_horiz_rounded,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isNarrow = constraints.maxWidth < 500;
+                        final message = Text(
+                          '${transfer.from} → ${transfer.to}: ₹$amount',
+                          style: const TextStyle(
                             color: Colors.white,
-                            size: 18,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            height: 1.35,
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '${transfer.from} → ${transfer.to}: ₹$amount',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              height: 1.35,
+                        );
+                        final actions = <Widget>[
+                          if (onPayUpi != null) ...[
+                            TextButton(
+                              onPressed: () => onPayUpi!(transfer),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.14,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'Pay UPI',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        if (onPayUpi != null) ...[
+                            const SizedBox(width: 8),
+                          ],
                           TextButton(
-                            onPressed: () => onPayUpi!(transfer),
+                            onPressed: () => onSettle(transfer),
                             style: TextButton.styleFrom(
                               foregroundColor: Colors.white,
                               backgroundColor: Colors.white.withValues(
@@ -2144,38 +2267,58 @@ class _SummaryCard extends StatelessWidget {
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                             child: const Text(
-                              'Pay UPI',
+                              'Settle Up',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                        ],
-                        TextButton(
-                          onPressed: () => onSettle(transfer),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.14,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ];
+                        final leadingIcon = Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
-                            'Settle Up',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: const Icon(
+                            Icons.swap_horiz_rounded,
+                            color: Colors.white,
+                            size: 18,
                           ),
-                        ),
-                      ],
+                        );
+
+                        if (isNarrow) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  leadingIcon,
+                                  const SizedBox(width: 10),
+                                  Expanded(child: message),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: actions,
+                              ),
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          children: [
+                            leadingIcon,
+                            const SizedBox(width: 10),
+                            Expanded(child: message),
+                            ...actions,
+                          ],
+                        );
+                      },
                     ),
                   );
                 }).toList(),
@@ -2357,9 +2500,62 @@ class _WhoPaysWhomCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: theme.dividerColor),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isNarrow = constraints.maxWidth < 500;
+                      final message = Text(
+                        '${transfer.from} → ${transfer.to}: ₹$amount',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.35,
+                        ),
+                      );
+                      final actions = <Widget>[
+                        if (onPayUpi != null) ...[
+                          TextButton(
+                            onPressed: () => onPayUpi!(transfer),
+                            style: TextButton.styleFrom(
+                              foregroundColor: theme.colorScheme.primary,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Pay UPI',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        TextButton(
+                          onPressed: () => onSettle(transfer),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.primary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'Settle Up',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ];
+                      final leadingIcon = Container(
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
@@ -2375,61 +2571,38 @@ class _WhoPaysWhomCard extends StatelessWidget {
                               : const Color(0xFF0F766E),
                           size: 18,
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '${transfer.from} → ${transfer.to}: ₹$amount',
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                      if (onPayUpi != null) ...[
-                        TextButton(
-                          onPressed: () => onPayUpi!(transfer),
-                          style: TextButton.styleFrom(
-                            foregroundColor: theme.colorScheme.primary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
+                      );
+
+                      if (isNarrow) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                leadingIcon,
+                                const SizedBox(width: 10),
+                                Expanded(child: message),
+                              ],
                             ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: const Text(
-                            'Pay UPI',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: actions,
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      TextButton(
-                        onPressed: () => onSettle(transfer),
-                        style: TextButton.styleFrom(
-                          foregroundColor: theme.colorScheme.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text(
-                          'Settle Up',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
+                          ],
+                        );
+                      }
+
+                      return Row(
+                        children: [
+                          leadingIcon,
+                          const SizedBox(width: 10),
+                          Expanded(child: message),
+                          ...actions,
+                        ],
+                      );
+                    },
                   ),
                 );
               }).toList(),
