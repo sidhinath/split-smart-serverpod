@@ -10,9 +10,15 @@
 
 ## ✨ Key Features
 
+* **Flexible Bill Splitting (Custom, Percentage & Exact):** Split any expense equally, by custom percentage shares (must total 100%), or by exact rupee amounts per member (must total the bill amount) — with automatic rounding so shares always add up to the total.
+* **"Who Pays Whom" Debt Simplification:** A greedy settlement algorithm reduces group balances to the minimum number of transfers, so groups know exactly who pays whom.
+* **Settle Up Tracking:** Mark suggested settlements as paid with one tap. Settlements are recorded persistently and update net balances in real time, so the group knows when everyone is square.
+* **Instant UPI Payment Links:** Generate standard `upi://pay` links (payee UPI ID, name, amount in INR, and note) to open any UPI app and pay a settlement instantly.
+* **WhatsApp Debt Summary Sharing:** Share a formatted settlement summary — including each transfer and total transaction count — straight to WhatsApp with a single tap.
+* **Category Spending Analytics Chart:** A compact, theme-aware donut chart powered by `fl_chart` that groups expenses into Stay, Food, Travel, and Other categories with per-category colors, icons, and amounts.
+* **CSV Expense Export:** Download all logged expenses as a CSV file (Date, Title, Category, PaidBy, Amount) with UTF-8 BOM for trouble-free Excel opening.
 * **Light/Dark Mode Toggle:** Switch between a bright theme and a deep-slate dark theme with high-contrast text and a teal accent, right from the app bar.
 * **Custom SplitSmart Logo:** A branded wallet logo in the app bar and empty states gives the app a distinct, polished identity.
-* **"Who Pays Whom" Debt Simplification:** Balances are reduced to the minimum number of settlement transfers, so groups know exactly who pays whom.
 * **Smart Auto-Category Icons:** Expenses are automatically categorized by title (food, travel, stay, or generic) with matching icons at a glance.
 * **Quick Member ActionChips:** Pick who paid and who shared an expense with one tap using reusable, auto-suggested member chips.
 * **Instant Optimistic UI Updates:** New expenses appear immediately and roll back automatically if saving fails, with silent server refreshes keeping data in sync.
