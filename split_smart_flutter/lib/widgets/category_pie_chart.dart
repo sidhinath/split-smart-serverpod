@@ -2,6 +2,8 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:split_smart_client/split_smart_client.dart';
 
+import '../services/split_calculator.dart';
+
 class _CategoryTotal {
   const _CategoryTotal({
     required this.label,
@@ -21,9 +23,11 @@ class CategoryPieChart extends StatelessWidget {
   const CategoryPieChart({
     super.key,
     required this.expenses,
+    this.activeGroupId,
   });
 
   final List<Expense> expenses;
+  final int? activeGroupId;
 
   static const _categoryColors = <String, Color>{
     'Stay': Color(0xFFA78BFA),
@@ -73,19 +77,30 @@ class CategoryPieChart extends StatelessWidget {
   List<_CategoryTotal> _buildCategoryTotals() {
     final totals = <String, double>{};
     for (final expense in expenses) {
+      if (activeGroupId != null && expense.groupId != activeGroupId) continue;
+      if (SplitCalculator.isSettlementExpense(
+        expense.title,
+        expense.splitAmong,
+      )) {
+        continue;
+      }
+      final amount = SplitCalculator.roundCurrency(expense.amount);
+      if (amount <= 0) continue;
       final category = _categoryForTitle(expense.title);
-      totals[category] = (totals[category] ?? 0) + expense.amount;
+      totals[category] = SplitCalculator.roundCurrency(
+        (totals[category] ?? 0) + amount,
+      );
     }
     return _categoryColors.keys
         .map(
           (label) => _CategoryTotal(
             label: label,
-            amount: totals[label] ?? 0,
+            amount: SplitCalculator.roundCurrency(totals[label] ?? 0),
             color: _categoryColors[label]!,
             icon: _categoryIcons[label]!,
           ),
         )
-        .where((item) => item.amount > 0)
+        .where((item) => item.amount >= SplitCalculator.dustThreshold)
         .toList();
   }
 
@@ -94,7 +109,9 @@ class CategoryPieChart extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final totals = _buildCategoryTotals();
-    final grandTotal = totals.fold<double>(0, (sum, item) => sum + item.amount);
+    final grandTotal = SplitCalculator.roundCurrency(
+      totals.fold<double>(0, (sum, item) => sum + item.amount),
+    );
 
     return Container(
       width: double.infinity,

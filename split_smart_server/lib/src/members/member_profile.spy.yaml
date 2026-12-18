@@ -1,3 +1,5 @@
 class: MemberProfile
+table: member_profile
 fields:
+  groupId: int, relation(parent=group)
   upiId: String?

@@ -14,8 +14,16 @@ emailIdp:
 jwtRefresh:
   - refreshAccessToken:
 expense:
+  - createGroup:
+  - joinGroup:
   - addExpense:
   - getExpenses:
   - deleteExpense:
+  - addMember:
+  - getMembers:
+  - getSettlements:
+  - createSettlement:
+  - markAsPaid:
+  - confirmReceipt:
 greeting:
   - hello:

@@ -2,7 +2,7 @@ import 'package:split_smart_client/split_smart_client.dart';
 import 'package:flutter/material.dart';
 import 'package:serverpod_flutter/serverpod_flutter.dart';
 
-import 'screens/expense_home_screen.dart';
+import 'screens/group_entry_screen.dart';
 
 late Client client;
 
@@ -147,7 +147,7 @@ class _SplitSmartAppState extends State<SplitSmartApp> {
           displayColor: const Color(0xFFF8FAFC),
         ),
       ),
-      home: ExpenseHomePage(
+      home: GroupEntryScreen(
         isDarkMode: _isDarkMode,
         onToggleTheme: _toggleTheme,
       ),

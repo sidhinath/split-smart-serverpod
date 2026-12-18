@@ -19,12 +19,20 @@ import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
 import 'package:split_smart_server/src/generated/expenses/expense.dart'
     as _il7y9n20;
+import 'package:split_smart_server/src/generated/members/member_profile.dart'
+    as _i0668bih;
+import 'package:split_smart_server/src/generated/settlements/settlement.dart'
+    as _ime2unu8;
 import 'expenses/expense.dart' as _irrz92md;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'groups/group.dart' as _i9ztykbt;
 import 'members/member_profile.dart' as _iz33r6vw;
+import 'settlements/settlement.dart' as _ivv23faz;
 export 'expenses/expense.dart';
 export 'greetings/greeting.dart';
+export 'groups/group.dart';
 export 'members/member_profile.dart';
+export 'settlements/settlement.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -41,12 +49,18 @@ class Protocol extends _is.DatabaseSerializationManager
         types: const [
           _is.getType<_irrz92md.Expense>,
           _is.getType<_izw8z7ou.Greeting>,
+          _is.getType<_i9ztykbt.Group>,
           _is.getType<_iz33r6vw.MemberProfile>,
+          _is.getType<_ivv23faz.Settlement>,
           _is.getType<_irrz92md.Expense?>,
           _is.getType<_izw8z7ou.Greeting?>,
+          _is.getType<_i9ztykbt.Group?>,
           _is.getType<_iz33r6vw.MemberProfile?>,
+          _is.getType<_ivv23faz.Settlement?>,
           _is.getType<List<String>>,
           _is.getType<List<_il7y9n20.Expense>>,
+          _is.getType<List<_i0668bih.MemberProfile>>,
+          _is.getType<List<_ime2unu8.Settlement>>,
         ],
         modules: const [
           _iais.Protocol.new,
@@ -56,7 +70,9 @@ class Protocol extends _is.DatabaseSerializationManager
         classNames: const [
           'Expense',
           'Greeting',
+          'Group',
           'MemberProfile',
+          'Settlement',
         ],
       );
 
@@ -80,6 +96,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'int?',
           columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'groupId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
         ),
         _isp.ColumnDefinition(
           name: 'groupName',
@@ -130,7 +152,183 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String?',
         ),
       ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'expense_fk_0',
+          columns: ['groupId'],
+          referenceTable: 'group',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'group',
+      dartName: 'Group',
+      schema: 'public',
+      module: 'split_smart',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'code',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+          columnDefault: 'now',
+        ),
+      ],
       foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'group__code__unique_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'code',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'member_profile',
+      dartName: 'MemberProfile',
+      schema: 'public',
+      module: 'split_smart',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'groupId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'upiId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'member_profile_fk_0',
+          columns: ['groupId'],
+          referenceTable: 'group',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
+      indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'settlement',
+      dartName: 'Settlement',
+      schema: 'public',
+      module: 'split_smart',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'groupId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromMember',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toMember',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'amount',
+          columnType: _isp.ColumnType.doublePrecision,
+          isNullable: false,
+          dartType: 'double',
+        ),
+        _isp.ColumnDefinition(
+          name: 'status',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+          columnDefault: '\'pending\'',
+        ),
+        _isp.ColumnDefinition(
+          name: 'utrNote',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'createdAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+          columnDefault: 'now',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'settlement_fk_0',
+          columns: ['groupId'],
+          referenceTable: 'group',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.noAction,
+          matchType: null,
+        ),
+      ],
       indexes: [],
       managed: true,
     ),
@@ -166,8 +364,14 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _i9ztykbt.Group) {
+      return _i9ztykbt.Group.fromJson(data) as T;
+    }
     if (t == _iz33r6vw.MemberProfile) {
       return _iz33r6vw.MemberProfile.fromJson(data) as T;
+    }
+    if (t == _ivv23faz.Settlement) {
+      return _ivv23faz.Settlement.fromJson(data) as T;
     }
     if (t == _is.getType<_irrz92md.Expense?>()) {
       return (data != null ? _irrz92md.Expense.fromJson(data) : null) as T;
@@ -175,9 +379,15 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i9ztykbt.Group?>()) {
+      return (data != null ? _i9ztykbt.Group.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_iz33r6vw.MemberProfile?>()) {
       return (data != null ? _iz33r6vw.MemberProfile.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ivv23faz.Settlement?>()) {
+      return (data != null ? _ivv23faz.Settlement.fromJson(data) : null) as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -185,6 +395,18 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<_il7y9n20.Expense>) {
       return (data as List)
               .map((e) => deserialize<_il7y9n20.Expense>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i0668bih.MemberProfile>) {
+      return (data as List)
+              .map((e) => deserialize<_i0668bih.MemberProfile>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ime2unu8.Settlement>) {
+      return (data as List)
+              .map((e) => deserialize<_ime2unu8.Settlement>(e))
               .toList()
           as T;
     }
@@ -205,7 +427,9 @@ class Protocol extends _is.DatabaseSerializationManager
     return switch (type) {
       _irrz92md.Expense => 'Expense',
       _izw8z7ou.Greeting => 'Greeting',
+      _i9ztykbt.Group => 'Group',
       _iz33r6vw.MemberProfile => 'MemberProfile',
+      _ivv23faz.Settlement => 'Settlement',
       _ => null,
     };
   }
@@ -224,8 +448,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Expense';
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _i9ztykbt.Group():
+        return 'Group';
       case _iz33r6vw.MemberProfile():
         return 'MemberProfile';
+      case _ivv23faz.Settlement():
+        return 'Settlement';
     }
     className = _iais.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -258,8 +486,14 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
     }
+    if (dataClassName == 'Group') {
+      return deserialize<_i9ztykbt.Group>(data['data']);
+    }
     if (dataClassName == 'MemberProfile') {
       return deserialize<_iz33r6vw.MemberProfile>(data['data']);
+    }
+    if (dataClassName == 'Settlement') {
+      return deserialize<_ivv23faz.Settlement>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iais.Protocol().deserializeByClassName({
@@ -310,6 +544,12 @@ class Protocol extends _is.DatabaseSerializationManager
     switch (t) {
       case _irrz92md.Expense:
         return _irrz92md.Expense.t;
+      case _i9ztykbt.Group:
+        return _i9ztykbt.Group.t;
+      case _iz33r6vw.MemberProfile:
+        return _iz33r6vw.MemberProfile.t;
+      case _ivv23faz.Settlement:
+        return _ivv23faz.Settlement.t;
     }
     return null;
   }

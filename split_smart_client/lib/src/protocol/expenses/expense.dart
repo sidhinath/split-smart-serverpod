@@ -17,6 +17,7 @@ abstract class Expense
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   Expense._({
     this.id,
+    required this.groupId,
     required this.groupName,
     required this.title,
     required this.amount,
@@ -29,6 +30,7 @@ abstract class Expense
 
   factory Expense({
     int? id,
+    required int groupId,
     required String groupName,
     required String title,
     required double amount,
@@ -42,6 +44,7 @@ abstract class Expense
   factory Expense.fromJson(Map<String, dynamic> jsonSerialization) {
     return Expense(
       id: jsonSerialization['id'] as int?,
+      groupId: jsonSerialization['groupId'] as int,
       groupName: jsonSerialization['groupName'] as String,
       title: jsonSerialization['title'] as String,
       amount: (jsonSerialization['amount'] as num).toDouble(),
@@ -61,6 +64,8 @@ abstract class Expense
   /// database or if it has been fetched from the database. Otherwise,
   /// the id will be null.
   int? id;
+
+  int groupId;
 
   String groupName;
 
@@ -83,6 +88,7 @@ abstract class Expense
   @_isc.useResult
   Expense copyWith({
     int? id,
+    int? groupId,
     String? groupName,
     String? title,
     double? amount,
@@ -97,6 +103,7 @@ abstract class Expense
     return {
       '__className__': 'Expense',
       if (id != null) 'id': id,
+      'groupId': groupId,
       'groupName': groupName,
       'title': title,
       'amount': amount,
@@ -113,6 +120,7 @@ abstract class Expense
     return {
       '__className__': 'Expense',
       if (id != null) 'id': id,
+      'groupId': groupId,
       'groupName': groupName,
       'title': title,
       'amount': amount,
@@ -135,6 +143,7 @@ class _Undefined {}
 class _ExpenseImpl extends Expense {
   _ExpenseImpl({
     int? id,
+    required int groupId,
     required String groupName,
     required String title,
     required double amount,
@@ -145,6 +154,7 @@ class _ExpenseImpl extends Expense {
     String? splitDetails,
   }) : super._(
          id: id,
+         groupId: groupId,
          groupName: groupName,
          title: title,
          amount: amount,
@@ -161,6 +171,7 @@ class _ExpenseImpl extends Expense {
   @override
   Expense copyWith({
     Object? id = _Undefined,
+    int? groupId,
     String? groupName,
     String? title,
     double? amount,
@@ -172,6 +183,7 @@ class _ExpenseImpl extends Expense {
   }) {
     return Expense(
       id: id is int? ? id : this.id,
+      groupId: groupId ?? this.groupId,
       groupName: groupName ?? this.groupName,
       title: title ?? this.title,
       amount: amount ?? this.amount,

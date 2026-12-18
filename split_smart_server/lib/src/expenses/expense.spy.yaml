@@ -1,6 +1,7 @@
 class: Expense
 table: expense
 fields:
+  groupId: int, relation(parent=group)
   groupName: String
   title: String
   amount: double

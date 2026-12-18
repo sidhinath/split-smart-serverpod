@@ -18,12 +18,20 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'package:split_smart_client/src/protocol/expenses/expense.dart'
     as _im81wtrb;
+import 'package:split_smart_client/src/protocol/members/member_profile.dart'
+    as _iiyk2swh;
+import 'package:split_smart_client/src/protocol/settlements/settlement.dart'
+    as _ifaqmot9;
 import 'expenses/expense.dart' as _irrz92md;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'groups/group.dart' as _i9ztykbt;
 import 'members/member_profile.dart' as _iz33r6vw;
+import 'settlements/settlement.dart' as _ivv23faz;
 export 'expenses/expense.dart';
 export 'greetings/greeting.dart';
+export 'groups/group.dart';
 export 'members/member_profile.dart';
+export 'settlements/settlement.dart';
 export 'client.dart';
 
 class Protocol extends _isc.SerializationManager
@@ -41,12 +49,18 @@ class Protocol extends _isc.SerializationManager
         types: const [
           _isc.getType<_irrz92md.Expense>,
           _isc.getType<_izw8z7ou.Greeting>,
+          _isc.getType<_i9ztykbt.Group>,
           _isc.getType<_iz33r6vw.MemberProfile>,
+          _isc.getType<_ivv23faz.Settlement>,
           _isc.getType<_irrz92md.Expense?>,
           _isc.getType<_izw8z7ou.Greeting?>,
+          _isc.getType<_i9ztykbt.Group?>,
           _isc.getType<_iz33r6vw.MemberProfile?>,
+          _isc.getType<_ivv23faz.Settlement?>,
           _isc.getType<List<String>>,
           _isc.getType<List<_im81wtrb.Expense>>,
+          _isc.getType<List<_iiyk2swh.MemberProfile>>,
+          _isc.getType<List<_ifaqmot9.Settlement>>,
         ],
         modules: const [
           _iaic.Protocol.new,
@@ -55,7 +69,9 @@ class Protocol extends _isc.SerializationManager
         classNames: const [
           'Expense',
           'Greeting',
+          'Group',
           'MemberProfile',
+          'Settlement',
         ],
       );
 
@@ -89,8 +105,14 @@ class Protocol extends _isc.SerializationManager
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _i9ztykbt.Group) {
+      return _i9ztykbt.Group.fromJson(data) as T;
+    }
     if (t == _iz33r6vw.MemberProfile) {
       return _iz33r6vw.MemberProfile.fromJson(data) as T;
+    }
+    if (t == _ivv23faz.Settlement) {
+      return _ivv23faz.Settlement.fromJson(data) as T;
     }
     if (t == _isc.getType<_irrz92md.Expense?>()) {
       return (data != null ? _irrz92md.Expense.fromJson(data) : null) as T;
@@ -98,9 +120,15 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i9ztykbt.Group?>()) {
+      return (data != null ? _i9ztykbt.Group.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iz33r6vw.MemberProfile?>()) {
       return (data != null ? _iz33r6vw.MemberProfile.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_ivv23faz.Settlement?>()) {
+      return (data != null ? _ivv23faz.Settlement.fromJson(data) : null) as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -108,6 +136,18 @@ class Protocol extends _isc.SerializationManager
     if (t == List<_im81wtrb.Expense>) {
       return (data as List)
               .map((e) => deserialize<_im81wtrb.Expense>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iiyk2swh.MemberProfile>) {
+      return (data as List)
+              .map((e) => deserialize<_iiyk2swh.MemberProfile>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ifaqmot9.Settlement>) {
+      return (data as List)
+              .map((e) => deserialize<_ifaqmot9.Settlement>(e))
               .toList()
           as T;
     }
@@ -128,7 +168,9 @@ class Protocol extends _isc.SerializationManager
     return switch (type) {
       _irrz92md.Expense => 'Expense',
       _izw8z7ou.Greeting => 'Greeting',
+      _i9ztykbt.Group => 'Group',
       _iz33r6vw.MemberProfile => 'MemberProfile',
+      _ivv23faz.Settlement => 'Settlement',
       _ => null,
     };
   }
@@ -147,8 +189,12 @@ class Protocol extends _isc.SerializationManager
         return 'Expense';
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _i9ztykbt.Group():
+        return 'Group';
       case _iz33r6vw.MemberProfile():
         return 'MemberProfile';
+      case _ivv23faz.Settlement():
+        return 'Settlement';
     }
     className = _iaic.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -177,8 +223,14 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
     }
+    if (dataClassName == 'Group') {
+      return deserialize<_i9ztykbt.Group>(data['data']);
+    }
     if (dataClassName == 'MemberProfile') {
       return deserialize<_iz33r6vw.MemberProfile>(data['data']);
+    }
+    if (dataClassName == 'Settlement') {
+      return deserialize<_ivv23faz.Settlement>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iaic.Protocol().deserializeByClassName({

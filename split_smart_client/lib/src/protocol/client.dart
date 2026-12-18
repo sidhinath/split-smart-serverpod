@@ -21,6 +21,11 @@ import 'package:split_smart_client/src/protocol/expenses/expense.dart'
     as _im81wtrb;
 import 'package:split_smart_client/src/protocol/greetings/greeting.dart'
     as _i247nlei;
+import 'package:split_smart_client/src/protocol/groups/group.dart' as _ii9i2kr0;
+import 'package:split_smart_client/src/protocol/members/member_profile.dart'
+    as _iiyk2swh;
+import 'package:split_smart_client/src/protocol/settlements/settlement.dart'
+    as _ifaqmot9;
 import 'protocol.dart' as _il2as5qe;
 
 /// By extending [EmailOtpIdpBaseEndpoint], the email identity provider
@@ -361,6 +366,22 @@ class EndpointExpense extends _isc.EndpointRef {
   @override
   String get name => 'expense';
 
+  /// Creates a new group and returns it with a unique 6-character code.
+  _ida.Future<_ii9i2kr0.Group> createGroup(String name) =>
+      caller.callServerEndpoint<_ii9i2kr0.Group>(
+        'expense',
+        'createGroup',
+        {'name': name},
+      );
+
+  /// Fetches a group by its join code.
+  _ida.Future<_ii9i2kr0.Group> joinGroup(String code) =>
+      caller.callServerEndpoint<_ii9i2kr0.Group>(
+        'expense',
+        'joinGroup',
+        {'code': code},
+      );
+
   _ida.Future<void> addExpense(_im81wtrb.Expense expense) =>
       caller.callServerEndpoint<void>(
         'expense',
@@ -368,11 +389,11 @@ class EndpointExpense extends _isc.EndpointRef {
         {'expense': expense},
       );
 
-  _ida.Future<List<_im81wtrb.Expense>> getExpenses() =>
+  _ida.Future<List<_im81wtrb.Expense>> getExpenses({int? groupId}) =>
       caller.callServerEndpoint<List<_im81wtrb.Expense>>(
         'expense',
         'getExpenses',
-        {},
+        {'groupId': groupId},
       );
 
   _ida.Future<void> deleteExpense(_im81wtrb.Expense expense) =>
@@ -380,6 +401,61 @@ class EndpointExpense extends _isc.EndpointRef {
         'expense',
         'deleteExpense',
         {'expense': expense},
+      );
+
+  /// Adds a member profile for a group.
+  _ida.Future<_iiyk2swh.MemberProfile> addMember(
+    _iiyk2swh.MemberProfile member,
+  ) => caller.callServerEndpoint<_iiyk2swh.MemberProfile>(
+    'expense',
+    'addMember',
+    {'member': member},
+  );
+
+  /// Returns member profiles for a group.
+  _ida.Future<List<_iiyk2swh.MemberProfile>> getMembers(int groupId) =>
+      caller.callServerEndpoint<List<_iiyk2swh.MemberProfile>>(
+        'expense',
+        'getMembers',
+        {'groupId': groupId},
+      );
+
+  /// Returns settlements for a group, oldest first.
+  _ida.Future<List<_ifaqmot9.Settlement>> getSettlements(int groupId) =>
+      caller.callServerEndpoint<List<_ifaqmot9.Settlement>>(
+        'expense',
+        'getSettlements',
+        {'groupId': groupId},
+      );
+
+  /// Creates a pending settlement record for a group.
+  _ida.Future<_ifaqmot9.Settlement> createSettlement(
+    _ifaqmot9.Settlement settlement,
+  ) => caller.callServerEndpoint<_ifaqmot9.Settlement>(
+    'expense',
+    'createSettlement',
+    {'settlement': settlement},
+  );
+
+  /// Marks a settlement as paid and optionally stores a UTR/reference note.
+  _ida.Future<_ifaqmot9.Settlement> markAsPaid(
+    int settlementId,
+    String? utrNote,
+  ) => caller.callServerEndpoint<_ifaqmot9.Settlement>(
+    'expense',
+    'markAsPaid',
+    {
+      'settlementId': settlementId,
+      'utrNote': utrNote,
+    },
+  );
+
+  /// Confirms that a settlement payment was received.
+  _ida.Future<_ifaqmot9.Settlement> confirmReceipt(int settlementId) =>
+      caller.callServerEndpoint<_ifaqmot9.Settlement>(
+        'expense',
+        'confirmReceipt',
+        {'settlementId': settlementId},
       );
 }
 

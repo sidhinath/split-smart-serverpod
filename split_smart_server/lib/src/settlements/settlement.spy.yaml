@@ -1,0 +1,12 @@
+# A payment between two members of a group. Confirmation is a two-step flow:
+# pending (payment requested) -> paid (payer marked it paid / UTR added) -> confirmed (receiver approved).
+class: Settlement
+table: settlement
+fields:
+  groupId: int, relation(parent=group)
+  fromMember: String
+  toMember: String
+  amount: double
+  status: String, default='pending'
+  utrNote: String?
+  createdAt: DateTime, default=now

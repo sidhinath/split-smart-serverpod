@@ -22,50 +22,105 @@ String generateUpiUri(
       '&tn=$encodedNote';
 }
 
-/// Formats a WhatsApp-ready share URL containing a settlement summary.
+/// Builds the plain-text WhatsApp summary message for a group.
 ///
 /// [simplifiedDebts] should contain maps with keys `from` (String),
 /// `to` (String), and `amount` (num), such as the output of
 /// `SplitCalculator.simplifyDebts`.
 ///
-/// Returns a `https://wa.me/?text=...` URL with an emoji-formatted summary
-/// that can be opened with a URL launcher.
-String formatWhatsAppSummary(
+/// [expenses] should contain maps with keys `title` (String), `amount` (num),
+/// `paidBy` (String), and `splitAmong` (`List<String>` or `String`).
+String buildWhatsAppSummaryText(
   String groupName,
-  List<Map<String, dynamic>> simplifiedDebts,
-) {
-  final buffer = StringBuffer();
-  buffer.writeln('🧾 *$groupName* — Settlement Summary');
-  buffer.writeln('--------------------------------');
+  List<Map<String, dynamic>> simplifiedDebts, {
+  List<Map<String, dynamic>> expenses = const [],
+  double? totalSpend,
+}) {
+  final computedTotal =
+      totalSpend ??
+      expenses.fold<double>(
+        0,
+        (sum, exp) => sum + _parseAmount(exp['amount']),
+      );
 
-  if (simplifiedDebts.isEmpty) {
-    buffer.writeln('✅ All settled up! No pending payments.');
+  final buffer = StringBuffer();
+  buffer.writeln('*SplitSmart Summary — $groupName*');
+  buffer.writeln('Total Spend: ₹${_formatAmount(computedTotal)}');
+  buffer.writeln('--------------------------------');
+  buffer.writeln();
+
+  buffer.writeln('*Expense Breakdown:*');
+  if (expenses.isEmpty) {
+    buffer.writeln('• No expenses recorded yet.');
   } else {
-    for (var i = 0; i < simplifiedDebts.length; i++) {
-      final debt = simplifiedDebts[i];
+    for (final exp in expenses) {
+      final rawTitle = exp['title']?.toString().trim() ?? '';
+      final title = rawTitle.isEmpty ? 'Untitled Expense' : rawTitle;
+      final amount = _formatAmount(exp['amount']);
+      final rawPaidBy = exp['paidBy']?.toString().trim() ?? '';
+      final paidBy = rawPaidBy.isEmpty ? 'Unknown' : rawPaidBy;
+      final splitLabel = _formatSplitAmong(exp['splitAmong']);
+
+      buffer.writeln('• $title — ₹$amount');
+      buffer.writeln('  Paid by $paidBy | Split: $splitLabel');
+    }
+  }
+
+  buffer.writeln();
+  buffer.writeln('*Who Pays Whom:*');
+  if (simplifiedDebts.isEmpty) {
+    buffer.writeln('• All settled up! No pending payments.');
+  } else {
+    for (final debt in simplifiedDebts) {
       final from = debt['from']?.toString() ?? 'Unknown';
       final to = debt['to']?.toString() ?? 'Unknown';
       final amount = _formatAmount(debt['amount']);
-      buffer.writeln('${i + 1}. 💸 $from → $to: ₹$amount');
+      buffer.writeln('• $from -> $to: ₹$amount');
     }
-    buffer.writeln('--------------------------------');
-    buffer.writeln('📌 Total transactions: ${simplifiedDebts.length}');
+    buffer.writeln('Total transactions: ${simplifiedDebts.length}');
   }
 
   buffer.write('\nShared via SplitSmart');
+  return buffer.toString();
+}
 
-  final message = buffer.toString();
+/// Formats a WhatsApp-ready share URL containing a group expense and
+/// settlement summary.
+///
+/// Returns a `https://wa.me/?text=...` URL that can be opened with a URL
+/// launcher.
+String formatWhatsAppSummary(
+  String groupName,
+  List<Map<String, dynamic>> simplifiedDebts, {
+  List<Map<String, dynamic>> expenses = const [],
+  double? totalSpend,
+}) {
+  final message = buildWhatsAppSummaryText(
+    groupName,
+    simplifiedDebts,
+    expenses: expenses,
+    totalSpend: totalSpend,
+  );
   return 'https://wa.me/?text=${Uri.encodeComponent(message)}';
 }
 
-String _formatAmount(dynamic amount) {
-  if (amount is num) {
-    if (amount == amount.roundToDouble()) {
-      return amount.toStringAsFixed(2);
-    }
-    return amount.toStringAsFixed(2);
+String _formatSplitAmong(dynamic splitAmong) {
+  if (splitAmong is Iterable) {
+    final cleaned = splitAmong
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    return cleaned.isEmpty ? 'None' : cleaned.join(', ');
   }
-  final parsed = double.tryParse(amount?.toString() ?? '');
-  if (parsed == null) return '0.00';
-  return parsed.toStringAsFixed(2);
+  final text = splitAmong?.toString().trim() ?? '';
+  return text.isEmpty ? 'None' : text;
+}
+
+double _parseAmount(dynamic amount) {
+  if (amount is num) return amount.toDouble();
+  return double.tryParse(amount?.toString() ?? '') ?? 0;
+}
+
+String _formatAmount(dynamic amount) {
+  return _parseAmount(amount).toStringAsFixed(2);
 }

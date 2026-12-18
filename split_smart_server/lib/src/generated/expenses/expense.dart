@@ -18,6 +18,7 @@ abstract class Expense
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   Expense._({
     this.id,
+    required this.groupId,
     required this.groupName,
     required this.title,
     required this.amount,
@@ -30,6 +31,7 @@ abstract class Expense
 
   factory Expense({
     int? id,
+    required int groupId,
     required String groupName,
     required String title,
     required double amount,
@@ -43,6 +45,7 @@ abstract class Expense
   factory Expense.fromJson(Map<String, dynamic> jsonSerialization) {
     return Expense(
       id: jsonSerialization['id'] as int?,
+      groupId: jsonSerialization['groupId'] as int,
       groupName: jsonSerialization['groupName'] as String,
       title: jsonSerialization['title'] as String,
       amount: (jsonSerialization['amount'] as num).toDouble(),
@@ -64,6 +67,8 @@ abstract class Expense
 
   @override
   int? id;
+
+  int groupId;
 
   String groupName;
 
@@ -89,6 +94,7 @@ abstract class Expense
   @_is.useResult
   Expense copyWith({
     int? id,
+    int? groupId,
     String? groupName,
     String? title,
     double? amount,
@@ -103,6 +109,7 @@ abstract class Expense
     return {
       '__className__': 'Expense',
       if (id != null) 'id': id,
+      'groupId': groupId,
       'groupName': groupName,
       'title': title,
       'amount': amount,
@@ -119,6 +126,7 @@ abstract class Expense
     return {
       '__className__': 'Expense',
       if (id != null) 'id': id,
+      'groupId': groupId,
       'groupName': groupName,
       'title': title,
       'amount': amount,
@@ -163,6 +171,7 @@ class _Undefined {}
 class _ExpenseImpl extends Expense {
   _ExpenseImpl({
     int? id,
+    required int groupId,
     required String groupName,
     required String title,
     required double amount,
@@ -173,6 +182,7 @@ class _ExpenseImpl extends Expense {
     String? splitDetails,
   }) : super._(
          id: id,
+         groupId: groupId,
          groupName: groupName,
          title: title,
          amount: amount,
@@ -189,6 +199,7 @@ class _ExpenseImpl extends Expense {
   @override
   Expense copyWith({
     Object? id = _Undefined,
+    int? groupId,
     String? groupName,
     String? title,
     double? amount,
@@ -200,6 +211,7 @@ class _ExpenseImpl extends Expense {
   }) {
     return Expense(
       id: id is int? ? id : this.id,
+      groupId: groupId ?? this.groupId,
       groupName: groupName ?? this.groupName,
       title: title ?? this.title,
       amount: amount ?? this.amount,
@@ -214,6 +226,11 @@ class _ExpenseImpl extends Expense {
 
 class ExpenseUpdateTable extends _is.UpdateTable<ExpenseTable> {
   ExpenseUpdateTable(super.table);
+
+  _is.ColumnValue<int, int> groupId(int value) => _is.ColumnValue(
+    table.groupId,
+    value,
+  );
 
   _is.ColumnValue<String, String> groupName(String value) => _is.ColumnValue(
     table.groupName,
@@ -262,6 +279,10 @@ class ExpenseUpdateTable extends _is.UpdateTable<ExpenseTable> {
 class ExpenseTable extends _is.Table<int?> {
   ExpenseTable({super.tableRelation}) : super(tableName: 'expense') {
     updateTable = ExpenseUpdateTable(this);
+    groupId = _is.ColumnInt(
+      'groupId',
+      this,
+    );
     groupName = _is.ColumnString(
       'groupName',
       this,
@@ -298,6 +319,8 @@ class ExpenseTable extends _is.Table<int?> {
 
   late final ExpenseUpdateTable updateTable;
 
+  late final _is.ColumnInt groupId;
+
   late final _is.ColumnString groupName;
 
   late final _is.ColumnString title;
@@ -317,6 +340,7 @@ class ExpenseTable extends _is.Table<int?> {
   @override
   List<_is.Column> get columns => [
     id,
+    groupId,
     groupName,
     title,
     amount,

@@ -17,6 +17,10 @@ import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
 import 'package:split_smart_server/src/generated/expenses/expense.dart'
     as _il7y9n20;
+import 'package:split_smart_server/src/generated/members/member_profile.dart'
+    as _i0668bih;
+import 'package:split_smart_server/src/generated/settlements/settlement.dart'
+    as _ime2unu8;
 import '../auth/email_idp_endpoint.dart' as _iuc1hd5t;
 import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
 import '../expenses/expense_endpoint.dart' as _ikom4rrz;
@@ -358,6 +362,44 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'expense',
       endpoint: endpoints['expense']!,
       methodConnectors: {
+        'createGroup': _is.MethodConnector(
+          name: 'createGroup',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
+                  .createGroup(
+                    session,
+                    params['name'],
+                  ),
+        ),
+        'joinGroup': _is.MethodConnector(
+          name: 'joinGroup',
+          params: {
+            'code': _is.ParameterDescription(
+              name: 'code',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint).joinGroup(
+                    session,
+                    params['code'],
+                  ),
+        ),
         'addExpense': _is.MethodConnector(
           name: 'addExpense',
           params: {
@@ -379,13 +421,22 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'getExpenses': _is.MethodConnector(
           name: 'getExpenses',
-          params: {},
+          params: {
+            'groupId': _is.ParameterDescription(
+              name: 'groupId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
               ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
-                  .getExpenses(session),
+                  .getExpenses(
+                    session,
+                    groupId: params['groupId'],
+                  ),
         ),
         'deleteExpense': _is.MethodConnector(
           name: 'deleteExpense',
@@ -404,6 +455,126 @@ class Endpoints extends _is.EndpointDispatch {
                   .deleteExpense(
                     session,
                     params['expense'],
+                  ),
+        ),
+        'addMember': _is.MethodConnector(
+          name: 'addMember',
+          params: {
+            'member': _is.ParameterDescription(
+              name: 'member',
+              type: _is.getType<_i0668bih.MemberProfile>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint).addMember(
+                    session,
+                    params['member'],
+                  ),
+        ),
+        'getMembers': _is.MethodConnector(
+          name: 'getMembers',
+          params: {
+            'groupId': _is.ParameterDescription(
+              name: 'groupId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
+                  .getMembers(
+                    session,
+                    params['groupId'],
+                  ),
+        ),
+        'getSettlements': _is.MethodConnector(
+          name: 'getSettlements',
+          params: {
+            'groupId': _is.ParameterDescription(
+              name: 'groupId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
+                  .getSettlements(
+                    session,
+                    params['groupId'],
+                  ),
+        ),
+        'createSettlement': _is.MethodConnector(
+          name: 'createSettlement',
+          params: {
+            'settlement': _is.ParameterDescription(
+              name: 'settlement',
+              type: _is.getType<_ime2unu8.Settlement>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
+                  .createSettlement(
+                    session,
+                    params['settlement'],
+                  ),
+        ),
+        'markAsPaid': _is.MethodConnector(
+          name: 'markAsPaid',
+          params: {
+            'settlementId': _is.ParameterDescription(
+              name: 'settlementId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'utrNote': _is.ParameterDescription(
+              name: 'utrNote',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
+                  .markAsPaid(
+                    session,
+                    params['settlementId'],
+                    params['utrNote'],
+                  ),
+        ),
+        'confirmReceipt': _is.MethodConnector(
+          name: 'confirmReceipt',
+          params: {
+            'settlementId': _is.ParameterDescription(
+              name: 'settlementId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['expense'] as _ikom4rrz.ExpenseEndpoint)
+                  .confirmReceipt(
+                    session,
+                    params['settlementId'],
                   ),
         ),
       },

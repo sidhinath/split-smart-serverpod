@@ -6,18 +6,22 @@ import 'package:split_smart_client/split_smart_client.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart' show client;
+import '../services/active_group_store.dart';
 import '../services/split_calculator.dart';
 import '../utils/export_helper.dart';
 import '../utils/payment_share_helper.dart';
 import '../widgets/category_pie_chart.dart';
+import 'group_entry_screen.dart';
 
 class ExpenseHomePage extends StatefulWidget {
   const ExpenseHomePage({
     super.key,
+    required this.group,
     required this.isDarkMode,
     required this.onToggleTheme,
   });
 
+  final ActiveGroup group;
   final bool isDarkMode;
   final VoidCallback onToggleTheme;
 
@@ -28,6 +32,9 @@ class ExpenseHomePage extends StatefulWidget {
 class _ExpenseHomePageState extends State<ExpenseHomePage> {
   static const _upiPrefsPrefix = 'upi_id_';
   List<Expense> _expenses = [];
+  List<MemberProfile> _members = [];
+  List<Settlement> _settlements = [];
+  final Set<String> _busyTransferKeys = {};
   bool _isLoading = true;
   String _selectedGroup = 'All';
 
@@ -36,12 +43,14 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     super.initState();
     _loadSavedUpiIds();
     _loadExpenses();
+    _loadMembers();
+    _loadSettlements();
   }
 
   Future<void> _loadExpenses() async {
     setState(() => _isLoading = true);
     try {
-      final list = await client.expense.getExpenses();
+      final list = await client.expense.getExpenses(groupId: widget.group.id);
       if (!mounted) return;
       setState(() {
         _expenses = list.reversed.toList();
@@ -56,9 +65,50 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
   }
 
+  Future<void> _loadMembers() async {
+    try {
+      final list = await client.expense.getMembers(widget.group.id);
+      if (!mounted) return;
+      setState(() {
+        _members = list;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error loading members: $e')),
+      );
+    }
+  }
+
+  Future<void> _loadSettlements() async {
+    try {
+      final list = await client.expense.getSettlements(widget.group.id);
+      if (!mounted) return;
+      setState(() {
+        _settlements = list;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error loading settlements: $e')),
+      );
+    }
+  }
+
+  void _upsertSettlement(Settlement settlement) {
+    final index = _settlements.indexWhere(
+      (s) => s.id != null && s.id == settlement.id,
+    );
+    if (index >= 0) {
+      _settlements[index] = settlement;
+    } else {
+      _settlements.add(settlement);
+    }
+  }
+
   Future<void> _refreshExpensesSilently() async {
     try {
-      final list = await client.expense.getExpenses();
+      final list = await client.expense.getExpenses(groupId: widget.group.id);
       if (!mounted) return;
       setState(() {
         _expenses = list.reversed.toList();
@@ -75,6 +125,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     final now = DateTime.now();
     final samples = <Expense>[
       Expense(
+        groupId: widget.group.id,
         groupName: 'Manali Trip',
         title: 'Hotel Stay',
         amount: 4500,
@@ -83,6 +134,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
         createdAt: now.subtract(const Duration(hours: 2)),
       ),
       Expense(
+        groupId: widget.group.id,
         groupName: 'Manali Trip',
         title: 'Dinner',
         amount: 1200,
@@ -91,6 +143,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
         createdAt: now.subtract(const Duration(hours: 1)),
       ),
       Expense(
+        groupId: widget.group.id,
         groupName: 'Manali Trip',
         title: 'Cab',
         amount: 900,
@@ -119,41 +172,35 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
   }
 
-  Map<String, double> _calculateBalances(List<Expense> expenses) {
-    final Map<String, double> balances = {};
-    for (var exp in expenses) {
-      final members = exp.splitAmong
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      if (members.isEmpty) continue;
-
-      // Settlements are stored as expenses where the payer pays the receiver
-      // and only the receiver is in splitAmong. Treat as a direct transfer.
-      final isSettlement =
-          exp.title.toLowerCase().startsWith('settlement:') &&
-          members.length == 1;
-      if (isSettlement) {
-        final to = members.first;
-        final from = exp.paidBy.trim();
-        if (from.isEmpty || to.isEmpty) continue;
-        balances[from] = (balances[from] ?? 0) + exp.amount;
-        balances[to] = (balances[to] ?? 0) - exp.amount;
-        continue;
-      }
-
-      final shares = SplitCalculator.calculateCustomSplit(
-        exp.amount,
-        {for (final m in members) m: 1},
-        'equal',
-      );
-      balances[exp.paidBy.trim()] =
-          (balances[exp.paidBy.trim()] ?? 0) + exp.amount;
-      for (final entry in shares.entries) {
-        balances[entry.key] = (balances[entry.key] ?? 0) - entry.value;
-      }
-    }
-    return balances;
+  Map<String, double> _calculateBalances(
+    List<Expense> expenses,
+    List<Settlement> settlements,
+  ) {
+    return SplitCalculator.calculateNetBalances(
+      activeGroupId: widget.group.id,
+      expenses: expenses
+          .map(
+            (e) => {
+              'groupId': e.groupId,
+              'title': e.title,
+              'amount': e.amount,
+              'paidBy': e.paidBy,
+              'splitAmong': e.splitAmong,
+            },
+          )
+          .toList(),
+      settlements: settlements
+          .map(
+            (s) => {
+              'groupId': s.groupId,
+              'fromMember': s.fromMember,
+              'toMember': s.toMember,
+              'amount': s.amount,
+              'status': s.status,
+            },
+          )
+          .toList(),
+    );
   }
 
   final Map<String, String> _upiIds = {};
@@ -186,17 +233,54 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
   }
 
-  List<_SettlementTransfer> _simplifyDebts(Map<String, double> balances) {
+  Settlement? _findActiveSettlement(
+    String from,
+    String to,
+    double amount,
+    List<Settlement> settlements,
+  ) {
+    final fromKey = from.trim().toLowerCase();
+    final toKey = to.trim().toLowerCase();
+    final roundedAmount = SplitCalculator.roundCurrency(amount);
+    Settlement? pendingMatch;
+    Settlement? paidMatch;
+    for (final s in settlements) {
+      if (s.groupId != widget.group.id) continue;
+      if (SplitCalculator.isConfirmedSettlementStatus(s.status)) continue;
+      if (s.fromMember.trim().toLowerCase() != fromKey) continue;
+      if (s.toMember.trim().toLowerCase() != toKey) continue;
+      final sAmount = SplitCalculator.roundCurrency(s.amount);
+      if ((sAmount - roundedAmount).abs() >= SplitCalculator.dustThreshold) {
+        continue;
+      }
+      if (s.status.trim().toLowerCase() == 'paid') {
+        paidMatch = s;
+      } else {
+        pendingMatch = s;
+      }
+    }
+    return paidMatch ?? pendingMatch;
+  }
+
+  List<_SettlementTransfer> _simplifyDebts(
+    Map<String, double> balances,
+    List<Settlement> settlements,
+  ) {
     final simplified = SplitCalculator.simplifyDebts(balances);
-    return simplified
-        .map(
-          (t) => _SettlementTransfer(
-            from: t['from'] as String,
-            to: t['to'] as String,
-            amount: (t['amount'] as num).toDouble(),
-          ),
-        )
-        .toList();
+    return simplified.map((t) {
+      final from = t['from'] as String;
+      final to = t['to'] as String;
+      final amount = SplitCalculator.roundCurrency(
+        (t['amount'] as num).toDouble(),
+      );
+      final matching = _findActiveSettlement(from, to, amount, settlements);
+      return _SettlementTransfer(
+        from: from,
+        to: to,
+        amount: amount,
+        settlement: matching,
+      );
+    }).toList();
   }
 
   Future<String?> _getOrPromptUpiId(String payeeName) async {
@@ -287,8 +371,9 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.5),
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.5,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: theme.dividerColor),
                   ),
@@ -388,8 +473,12 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
   }
 
-  Future<void> _shareSummary(List<_SettlementTransfer> transfers) async {
-    final group = _selectedGroup == 'All' ? 'All Groups' : _selectedGroup;
+  Future<void> _shareSummary(
+    List<_SettlementTransfer> transfers,
+    List<Expense> expenses,
+    double totalSpend,
+  ) async {
+    final group = _selectedGroup == 'All' ? widget.group.name : _selectedGroup;
     final debtMaps = transfers
         .map(
           (t) => {
@@ -399,7 +488,22 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
           },
         )
         .toList();
-    final url = formatWhatsAppSummary(group, debtMaps);
+    final expenseMaps = expenses
+        .map(
+          (e) => {
+            'title': e.title,
+            'amount': e.amount,
+            'paidBy': e.paidBy,
+            'splitAmong': e.splitAmong,
+          },
+        )
+        .toList();
+    final url = formatWhatsAppSummary(
+      group,
+      debtMaps,
+      expenses: expenseMaps,
+      totalSpend: totalSpend,
+    );
     final uri = Uri.parse(url);
 
     try {
@@ -420,40 +524,100 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     }
   }
 
-  Future<void> _settleDebt(_SettlementTransfer transfer) async {
-    final group = _selectedGroup == 'All'
-        ? (_expenses.isNotEmpty ? _expenses.first.groupName : 'General')
-        : _selectedGroup;
-    final settlement = Expense(
-      groupName: group,
-      title: 'Settlement: ${transfer.from} → ${transfer.to}',
-      amount: transfer.amount,
-      paidBy: transfer.from,
-      splitAmong: [transfer.to],
-      createdAt: DateTime.now(),
+  Future<void> _markTransferAsPaid(_SettlementTransfer transfer) async {
+    final key = transfer.key;
+    if (_busyTransferKeys.contains(key)) return;
+
+    final note = await showDialog<String?>(
+      context: context,
+      builder: (_) => _MarkAsPaidDialog(transfer: transfer),
     );
+    if (note == null || !mounted) return;
+    final utrNote = note.trim().isEmpty ? null : note.trim();
 
-    setState(() {
-      _expenses.insert(0, settlement);
-    });
-
+    setState(() => _busyTransferKeys.add(key));
     try {
-      await client.expense.addExpense(settlement);
-      if (mounted) _refreshExpensesSilently();
-    } catch (e) {
+      var settlementId = transfer.settlementId;
+      if (settlementId == null) {
+        final created = await client.expense.createSettlement(
+          Settlement(
+            groupId: widget.group.id,
+            fromMember: transfer.from,
+            toMember: transfer.to,
+            amount: transfer.amount,
+            status: 'pending',
+          ),
+        );
+        settlementId = created.id;
+        if (settlementId == null) {
+          throw Exception('Server did not return a settlement id.');
+        }
+        if (mounted) {
+          setState(() => _upsertSettlement(created));
+        }
+      }
+
+      final updated = await client.expense.markAsPaid(settlementId, utrNote);
       if (!mounted) return;
       setState(() {
-        _expenses.remove(settlement);
+        _upsertSettlement(updated);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to record settlement: $e')),
+        const SnackBar(
+          content: Text('Marked as paid. Waiting for confirmation.'),
+        ),
       );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to mark as paid: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busyTransferKeys.remove(key));
+      }
     }
   }
 
-  List<String> _availableGroups() {
+  Future<void> _confirmTransferReceipt(_SettlementTransfer transfer) async {
+    final key = transfer.key;
+    final settlementId = transfer.settlementId;
+    if (_busyTransferKeys.contains(key) || settlementId == null) return;
+
+    setState(() => _busyTransferKeys.add(key));
+    try {
+      final confirmed = await client.expense.confirmReceipt(settlementId);
+      if (!mounted) return;
+      setState(() {
+        _upsertSettlement(confirmed);
+      });
+      await _loadSettlements();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Payment confirmed from ${transfer.from} to ${transfer.to}.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to confirm payment: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busyTransferKeys.remove(key));
+      }
+    }
+  }
+
+  List<String> _availableGroups([List<Expense>? source]) {
     final groups = <String>['All'];
-    for (final expense in _expenses) {
+    final list =
+        source ?? _expenses.where((e) => e.groupId == widget.group.id).toList();
+    for (final expense in list) {
       final group = expense.groupName.trim();
       if (group.isNotEmpty && !groups.contains(group)) {
         groups.add(group);
@@ -466,6 +630,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     final seen = <String>{};
     final names = <String>[];
     for (final expense in _expenses) {
+      if (expense.groupId != widget.group.id) continue;
       final candidates = <String>[
         expense.paidBy,
         ...expense.splitAmong,
@@ -486,16 +651,25 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
   String _computeTopSpender(List<Expense> expenses) {
     if (expenses.isEmpty) return '-';
     final Map<String, double> paidTotals = {};
+    final Map<String, String> displayNames = {};
     for (final exp in expenses) {
+      if (exp.groupId != widget.group.id) continue;
+      if (SplitCalculator.isSettlementExpense(exp.title, exp.splitAmong)) {
+        continue;
+      }
       final payer = exp.paidBy.trim();
       if (payer.isEmpty) continue;
-      paidTotals[payer] = (paidTotals[payer] ?? 0) + exp.amount;
+      final key = payer.toLowerCase();
+      displayNames.putIfAbsent(key, () => payer);
+      paidTotals[key] = SplitCalculator.roundCurrency(
+        (paidTotals[key] ?? 0) + SplitCalculator.roundCurrency(exp.amount),
+      );
     }
     if (paidTotals.isEmpty) return '-';
     final topEntry = paidTotals.entries.reduce(
       (a, b) => a.value >= b.value ? a : b,
     );
-    return _capitalizeName(topEntry.key);
+    return _capitalizeName(displayNames[topEntry.key] ?? topEntry.key);
   }
 
   String _capitalizeName(String name) {
@@ -534,8 +708,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     );
   }
 
-  void _showAddExpenseSheet({String initialGroup = 'Manali Trip'}) {
-    final groupCtrl = TextEditingController(text: initialGroup);
+  void _showAddExpenseSheet() {
     final titleCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     final paidByCtrl = TextEditingController();
@@ -634,7 +807,51 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                         color: sheetTheme.colorScheme.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: sheetTheme.brightness == Brightness.dark
+                            ? const Color(0xFF134E4A)
+                            : const Color(0xFFE6F4F2),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: sheetTheme.brightness == Brightness.dark
+                              ? const Color(0xFF115E59)
+                              : const Color(0xFF99F6E4),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.group_rounded,
+                            size: 18,
+                            color: sheetTheme.brightness == Brightness.dark
+                                ? const Color(0xFF5EEAD4)
+                                : const Color(0xFF0F766E),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              widget.group.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: sheetTheme.brightness == Brightness.dark
+                                    ? const Color(0xFF5EEAD4)
+                                    : const Color(0xFF0F766E),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Text(
                       'Enter the details to split this expense with your group.',
                       style: TextStyle(
@@ -646,16 +863,6 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    TextField(
-                      controller: groupCtrl,
-                      style: const TextStyle(fontSize: 16),
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Group Name',
-                        prefixIcon: Icon(Icons.group_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
                     TextField(
                       controller: titleCtrl,
                       style: const TextStyle(fontSize: 16),
@@ -973,9 +1180,9 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                           // (amount = that member's share) so balances stay correct
                           // without changing the server schema.
                           final expensesToSave = <Expense>[];
-                          final groupName = groupCtrl.text.trim().isEmpty
+                          final groupName = widget.group.name.trim().isEmpty
                               ? 'General'
-                              : groupCtrl.text.trim();
+                              : widget.group.name.trim();
                           final baseTitle = titleCtrl.text.trim();
                           final payer = paidByCtrl.text.trim();
                           final now = DateTime.now();
@@ -983,6 +1190,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                           if (splitMode == 'equal') {
                             expensesToSave.add(
                               Expense(
+                                groupId: widget.group.id,
                                 groupName: groupName,
                                 title: baseTitle,
                                 amount: amountVal,
@@ -996,6 +1204,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                               if (entry.value <= 0) continue;
                               expensesToSave.add(
                                 Expense(
+                                  groupId: widget.group.id,
                                   groupName: groupName,
                                   title: '$baseTitle ($splitMode split)',
                                   amount: entry.value,
@@ -1062,35 +1271,50 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final groups = _availableGroups();
+    final groupExpenses = _expenses
+        .where((expense) => expense.groupId == widget.group.id)
+        .toList();
+    final groupSettlements = _settlements
+        .where((settlement) => settlement.groupId == widget.group.id)
+        .toList();
+    final groups = _availableGroups(groupExpenses);
     final selectedGroup = groups.contains(_selectedGroup)
         ? _selectedGroup
         : 'All';
     final filteredExpenses = selectedGroup == 'All'
-        ? _expenses
-        : _expenses
+        ? groupExpenses
+        : groupExpenses
               .where((expense) => expense.groupName.trim() == selectedGroup)
               .toList();
-    final totalSpend = filteredExpenses.fold<double>(
-      0,
-      (sum, item) => sum + item.amount,
+    final nonSettlementExpenses = filteredExpenses
+        .where(
+          (exp) => !SplitCalculator.isSettlementExpense(
+            exp.title,
+            exp.splitAmong,
+          ),
+        )
+        .toList();
+    final totalSpend = SplitCalculator.roundCurrency(
+      nonSettlementExpenses.fold<double>(
+        0,
+        (sum, item) => sum + SplitCalculator.roundCurrency(item.amount),
+      ),
     );
-    final balances = _calculateBalances(filteredExpenses);
+    final balances = _calculateBalances(filteredExpenses, groupSettlements);
     final balanceEntries = balances.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final settlementTransfers = _simplifyDebts(balances);
+    final settlementTransfers = _simplifyDebts(balances, groupSettlements);
 
     // KPI helpers
-    final totalBills = filteredExpenses.length;
+    final totalBills = nonSettlementExpenses.length;
     final groupsCount = (groups.isNotEmpty && groups.first == 'All')
         ? (groups.length - 1)
         : groups.length;
-    final topSpender = _computeTopSpender(filteredExpenses);
+    final topSpender = _computeTopSpender(nonSettlementExpenses);
 
     return Scaffold(
       appBar: AppBar(
         title: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 36,
@@ -1117,7 +1341,30 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
               ),
             ),
             const SizedBox(width: 10),
-            const Text('SplitSmart'),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'SplitSmart',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurface.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  Text(
+                    widget.group.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
         actions: [
@@ -1143,17 +1390,105 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
             child: IconButton(
               tooltip: 'Refresh',
               icon: const Icon(Icons.refresh_rounded, size: 28),
-              onPressed: _loadExpenses,
+              onPressed: () {
+                _loadExpenses();
+                _loadSettlements();
+              },
             ),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(54),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.copy_all_outlined, size: 16),
+                  label: Text(
+                    widget.group.code,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  labelPadding: const EdgeInsets.only(left: 2, right: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  tooltip: 'Copy group code',
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(text: widget.group.code),
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Group code copied'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${_members.length} ${_members.length == 1 ? 'member' : 'members'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: () async {
+                    await ActiveGroupStore.clear();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(
+                        builder: (_) => GroupEntryScreen(
+                          isDarkMode: widget.isDarkMode,
+                          onToggleTheme: widget.onToggleTheme,
+                          autoOpenStoredGroup: false,
+                        ),
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                  label: const Text(
+                    'Switch Group',
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1100),
+                  constraints: const BoxConstraints(maxWidth: 1320),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final isWide = constraints.maxWidth > 850;
@@ -1363,29 +1698,6 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                         );
                       }
 
-                      // Expenses list used by the desktop right column
-                      Widget expensesListWidget() {
-                        if (filteredExpenses.isEmpty) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: emptyStateContent(),
-                            ),
-                          );
-                        }
-                        return ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            96,
-                          ),
-                          itemCount: filteredExpenses.length,
-                          itemBuilder: (context, index) =>
-                              expenseTile(filteredExpenses[index]),
-                        );
-                      }
-
                       // Groups chips widget
                       Widget groupsChipsWidget() {
                         return SizedBox(
@@ -1404,8 +1716,7 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                                     color: colorScheme.primary,
                                   ),
                                   label: const Text('+ New Group'),
-                                  onPressed: () =>
-                                      _showAddExpenseSheet(initialGroup: ''),
+                                  onPressed: _showAddExpenseSheet,
                                   backgroundColor: isDark
                                       ? const Color(0xFF1E293B)
                                       : Colors.white,
@@ -1431,8 +1742,8 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
 
                               final group = groups[index];
                               final count = group == 'All'
-                                  ? _expenses.length
-                                  : _expenses
+                                  ? groupExpenses.length
+                                  : groupExpenses
                                         .where(
                                           (e) => e.groupName.trim() == group,
                                         )
@@ -1539,11 +1850,16 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                                 balanceEntries: balanceEntries,
                                 selectedGroup: selectedGroup,
                                 settlementTransfers: settlementTransfers,
-                                expenses: filteredExpenses,
-                                onSettle: _settleDebt,
+                                expenses: nonSettlementExpenses,
+                                onMarkAsPaid: _markTransferAsPaid,
+                                onConfirmReceived: _confirmTransferReceipt,
+                                busyTransferKeys: _busyTransferKeys,
                                 onPayUpi: _payViaUpi,
-                                onShareSummary: () =>
-                                    _shareSummary(settlementTransfers),
+                                onShareSummary: () => _shareSummary(
+                                  settlementTransfers,
+                                  nonSettlementExpenses,
+                                  totalSpend,
+                                ),
                                 showSettlements: true,
                                 showWhoPaysWhom: true,
                               ),
@@ -1606,10 +1922,16 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                                       balanceEntries: balanceEntries,
                                       selectedGroup: selectedGroup,
                                       settlementTransfers: settlementTransfers,
-                                      expenses: filteredExpenses,
-                                      onSettle: _settleDebt,
-                                      onShareSummary: () =>
-                                          _shareSummary(settlementTransfers),
+                                      expenses: nonSettlementExpenses,
+                                      onMarkAsPaid: _markTransferAsPaid,
+                                      onConfirmReceived:
+                                          _confirmTransferReceipt,
+                                      busyTransferKeys: _busyTransferKeys,
+                                      onShareSummary: () => _shareSummary(
+                                        settlementTransfers,
+                                        nonSettlementExpenses,
+                                        totalSpend,
+                                      ),
                                       showSettlements: false,
                                       showWhoPaysWhom: false,
                                     ),
@@ -1650,17 +1972,8 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                                     ),
                                     const SizedBox(height: 12),
                                     CategoryPieChart(
-                                      expenses: filteredExpenses,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _WhoPaysWhomCard(
-                                      settlementTransfers: settlementTransfers,
-                                      balanceEntries: balanceEntries,
-                                      isDark: isDark,
-                                      onSettle: _settleDebt,
-                                      onPayUpi: _payViaUpi,
-                                      onShareSummary: () =>
-                                          _shareSummary(settlementTransfers),
+                                      expenses: nonSettlementExpenses,
+                                      activeGroupId: widget.group.id,
                                     ),
                                   ],
                                 ),
@@ -1669,26 +1982,55 @@ class _ExpenseHomePageState extends State<ExpenseHomePage> {
                             // Right column (flex 6)
                             Expanded(
                               flex: 6,
-                              child: Column(
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: groupsChipsWidget(),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.only(bottom: 96),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: groupsChipsWidget(),
+                                      ),
                                     ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      4,
-                                      8,
-                                      4,
-                                      10,
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: _WhoPaysWhomCard(
+                                        settlementTransfers:
+                                            settlementTransfers,
+                                        balanceEntries: balanceEntries,
+                                        isDark: isDark,
+                                        onMarkAsPaid: _markTransferAsPaid,
+                                        onConfirmReceived:
+                                            _confirmTransferReceipt,
+                                        busyTransferKeys: _busyTransferKeys,
+                                        onPayUpi: _payViaUpi,
+                                        onShareSummary: () => _shareSummary(
+                                          settlementTransfers,
+                                          nonSettlementExpenses,
+                                          totalSpend,
+                                        ),
+                                      ),
                                     ),
-                                    child: sectionHeaderWidget(),
-                                  ),
-                                  Expanded(child: expensesListWidget()),
-                                ],
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        4,
+                                        8,
+                                        4,
+                                        10,
+                                      ),
+                                      child: sectionHeaderWidget(),
+                                    ),
+                                    if (filteredExpenses.isEmpty)
+                                      emptyStateContent()
+                                    else
+                                      ...filteredExpenses.map(expenseTile),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -1716,11 +2058,432 @@ class _SettlementTransfer {
     required this.from,
     required this.to,
     required this.amount,
+    this.settlement,
   });
 
   final String from;
   final String to;
   final double amount;
+  final Settlement? settlement;
+
+  int? get settlementId => settlement?.id;
+  String get status => settlement?.status ?? 'pending';
+  String? get utrNote => settlement?.utrNote;
+  bool get isPaid => status == 'paid';
+  String get key =>
+      '${from.trim().toLowerCase()}->${to.trim().toLowerCase()}:${amount.toStringAsFixed(2)}';
+}
+
+String _formatTransferAmount(double amount) {
+  return amount % 1 == 0
+      ? amount.toStringAsFixed(0)
+      : amount.toStringAsFixed(2);
+}
+
+class _MarkAsPaidDialog extends StatefulWidget {
+  const _MarkAsPaidDialog({required this.transfer});
+
+  final _SettlementTransfer transfer;
+
+  @override
+  State<_MarkAsPaidDialog> createState() => _MarkAsPaidDialogState();
+}
+
+class _MarkAsPaidDialogState extends State<_MarkAsPaidDialog> {
+  final _noteController = TextEditingController();
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final amountLabel = _formatTransferAmount(widget.transfer.amount);
+
+    return AlertDialog(
+      title: const Text(
+        'Mark as Paid',
+        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${widget.transfer.from} → ${widget.transfer.to}: ₹$amountLabel',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _noteController,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              style: const TextStyle(fontSize: 16),
+              decoration: const InputDecoration(
+                labelText: 'UPI Ref / Note (optional)',
+                hintText: 'e.g. 412345678901 or cash',
+                prefixIcon: Icon(Icons.receipt_long_outlined),
+              ),
+              onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            minimumSize: const Size(0, 44),
+          ),
+          child: const Text(
+            'Cancel',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_noteController.text.trim()),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            minimumSize: const Size(0, 44),
+          ),
+          child: const Text(
+            'Mark as Paid',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettlementTransferRow extends StatelessWidget {
+  const _SettlementTransferRow({
+    required this.transfer,
+    required this.onMarkAsPaid,
+    required this.onConfirmReceived,
+    this.onPayUpi,
+    this.onDarkCard = false,
+    this.isDark = false,
+    this.isBusy = false,
+  });
+
+  final _SettlementTransfer transfer;
+  final Future<void> Function(_SettlementTransfer transfer) onMarkAsPaid;
+  final Future<void> Function(_SettlementTransfer transfer) onConfirmReceived;
+  final Future<void> Function(_SettlementTransfer transfer)? onPayUpi;
+  final bool onDarkCard;
+  final bool isDark;
+  final bool isBusy;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final amount = _formatTransferAmount(transfer.amount);
+    final isPaid = transfer.isPaid;
+    final note = transfer.utrNote?.trim();
+
+    final containerColor = onDarkCard
+        ? Colors.white.withValues(alpha: 0.12)
+        : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC));
+    final borderColor = onDarkCard
+        ? Colors.white.withValues(alpha: 0.16)
+        : theme.dividerColor;
+    final textColor = onDarkCard ? Colors.white : theme.colorScheme.onSurface;
+    final subtleTextColor = onDarkCard
+        ? Colors.white.withValues(alpha: 0.85)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.72);
+    final leadingBg = onDarkCard
+        ? Colors.white.withValues(alpha: 0.16)
+        : (isDark ? const Color(0xFF134E4A) : const Color(0xFFE6F4F2));
+    final leadingFg = onDarkCard
+        ? Colors.white
+        : (isDark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E));
+
+    final pendingBadge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: onDarkCard || !isDark
+            ? const Color(0xFFFEF3C7)
+            : const Color(0xFF78350F).withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: onDarkCard || !isDark
+              ? const Color(0xFFF59E0B)
+              : const Color(0xFFFBBF24),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.schedule_rounded,
+            size: 18,
+            color: onDarkCard || !isDark
+                ? const Color(0xFF92400E)
+                : const Color(0xFFFDE68A),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'Pending Confirmation',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: onDarkCard || !isDark
+                    ? const Color(0xFF92400E)
+                    : const Color(0xFFFDE68A),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final spinnerColor = onDarkCard
+        ? const Color(0xFF0F766E)
+        : theme.colorScheme.onPrimary;
+
+    final actionWidgets = <Widget>[
+      if (isPaid)
+        ElevatedButton.icon(
+          onPressed: isBusy ? null : () => onConfirmReceived(transfer),
+          icon: isBusy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.check_circle_outline_rounded, size: 20),
+          label: const Text(
+            'Confirm Received',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF15803D),
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: const Color(0xFF15803D).withValues(
+              alpha: 0.6,
+            ),
+            disabledForegroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            minimumSize: const Size(0, 44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        )
+      else ...[
+        if (onPayUpi != null)
+          OutlinedButton.icon(
+            onPressed: isBusy ? null : () => onPayUpi!(transfer),
+            icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+            label: const Text(
+              'Pay UPI',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: onDarkCard
+                  ? Colors.white
+                  : theme.colorScheme.primary,
+              side: BorderSide(
+                color: onDarkCard
+                    ? Colors.white.withValues(alpha: 0.55)
+                    : theme.colorScheme.primary.withValues(alpha: 0.6),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ElevatedButton(
+          onPressed: isBusy ? null : () => onMarkAsPaid(transfer),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: onDarkCard
+                ? Colors.white
+                : theme.colorScheme.primary,
+            foregroundColor: onDarkCard
+                ? const Color(0xFF0F766E)
+                : theme.colorScheme.onPrimary,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            minimumSize: const Size(0, 44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: isBusy
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: spinnerColor,
+                  ),
+                )
+              : const Text(
+                  'Mark as Paid',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+        ),
+      ],
+    ];
+
+    final leadingIcon = Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: leadingBg,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(
+        isPaid ? Icons.hourglass_top_rounded : Icons.swap_horiz_rounded,
+        color: leadingFg,
+        size: 20,
+      ),
+    );
+
+    final routeText = Text(
+      '${transfer.from} → ${transfer.to}',
+      style: TextStyle(
+        color: textColor,
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        height: 1.3,
+      ),
+    );
+
+    final amountText = Text(
+      '₹$amount',
+      style: TextStyle(
+        color: textColor,
+        fontSize: 17,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: containerColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final useWideRow = isPaid
+              ? constraints.maxWidth >= 660
+              : constraints.maxWidth >= 500;
+
+          if (useWideRow) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                leadingIcon,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      routeText,
+                      if (isPaid && note != null && note.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'Ref / Note: $note',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: subtleTextColor,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                amountText,
+                if (isPaid) ...[
+                  const SizedBox(width: 12),
+                  pendingBadge,
+                ],
+                const SizedBox(width: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actionWidgets,
+                ),
+              ],
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  leadingIcon,
+                  const SizedBox(width: 10),
+                  Expanded(child: routeText),
+                  const SizedBox(width: 8),
+                  amountText,
+                ],
+              ),
+              if (isPaid) ...[
+                const SizedBox(height: 10),
+                pendingBadge,
+                if (note != null && note.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Ref / Note: $note',
+                    style: TextStyle(
+                      color: subtleTextColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ],
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actionWidgets,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _CategoryBreakdown {
@@ -1744,7 +2507,9 @@ class _SummaryCard extends StatelessWidget {
     required this.selectedGroup,
     required this.settlementTransfers,
     required this.expenses,
-    required this.onSettle,
+    required this.onMarkAsPaid,
+    required this.onConfirmReceived,
+    this.busyTransferKeys = const {},
     this.onPayUpi,
     this.onShareSummary,
     this.showSettlements = true,
@@ -1756,7 +2521,9 @@ class _SummaryCard extends StatelessWidget {
   final String selectedGroup;
   final List<_SettlementTransfer> settlementTransfers;
   final List<Expense> expenses;
-  final Future<void> Function(_SettlementTransfer transfer) onSettle;
+  final Future<void> Function(_SettlementTransfer transfer) onMarkAsPaid;
+  final Future<void> Function(_SettlementTransfer transfer) onConfirmReceived;
+  final Set<String> busyTransferKeys;
   final Future<void> Function(_SettlementTransfer transfer)? onPayUpi;
   final VoidCallback? onShareSummary;
   final bool showSettlements;
@@ -1801,8 +2568,13 @@ class _SummaryCard extends StatelessWidget {
       'Other': 0,
     };
     for (final exp in expenses) {
+      if (SplitCalculator.isSettlementExpense(exp.title, exp.splitAmong)) {
+        continue;
+      }
+      final amount = SplitCalculator.roundCurrency(exp.amount);
+      if (amount <= 0) continue;
       final cat = _categoryForTitle(exp.title);
-      totals[cat] = (totals[cat] ?? 0) + exp.amount;
+      totals[cat] = SplitCalculator.roundCurrency((totals[cat] ?? 0) + amount);
     }
     return [
       _CategoryBreakdown(
@@ -2109,48 +2881,58 @@ class _SummaryCard extends StatelessWidget {
                 spacing: 10,
                 runSpacing: 10,
                 children: balanceEntries.map((entry) {
-                  final isPositive = entry.value >= 0;
-                  final amount = entry.value.abs().toStringAsFixed(2);
-                  final label = isPositive
-                      ? '${entry.key} gets ₹$amount'
-                      : '${entry.key} owes ₹$amount';
+                  final normalized = SplitCalculator.normalizeBalance(
+                    entry.value,
+                  );
+                  final isSettled = normalized == 0.0;
+                  final isPositive = normalized > 0;
+                  final amount = normalized.abs().toStringAsFixed(2);
+                  final label = isSettled
+                      ? '${entry.key} settled'
+                      : (isPositive
+                            ? '${entry.key} gets ₹$amount'
+                            : '${entry.key} owes ₹$amount');
+                  final bgColor = isSettled
+                      ? const Color(0xFFE2E8F0)
+                      : (isPositive
+                            ? const Color(0xFFDCFCE7)
+                            : const Color(0xFFFEE2E2));
+                  final borderColor = isSettled
+                      ? const Color(0xFFCBD5E1)
+                      : (isPositive
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFFFCA5A5));
+                  final fgColor = isSettled
+                      ? const Color(0xFF334155)
+                      : (isPositive
+                            ? const Color(0xFF166534)
+                            : const Color(0xFF991B1B));
+                  final icon = isSettled
+                      ? Icons.check_circle_outline_rounded
+                      : (isPositive
+                            ? Icons.arrow_downward_rounded
+                            : Icons.arrow_upward_rounded);
                   return Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: isPositive
-                          ? const Color(0xFFDCFCE7)
-                          : const Color(0xFFFEE2E2),
+                      color: bgColor,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: isPositive
-                            ? const Color(0xFF86EFAC)
-                            : const Color(0xFFFCA5A5),
-                      ),
+                      border: Border.all(color: borderColor),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          isPositive
-                              ? Icons.arrow_downward_rounded
-                              : Icons.arrow_upward_rounded,
-                          size: 18,
-                          color: isPositive
-                              ? const Color(0xFF166534)
-                              : const Color(0xFF991B1B),
-                        ),
+                        Icon(icon, size: 18, color: fgColor),
                         const SizedBox(width: 8),
                         Text(
                           label,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: isPositive
-                                ? const Color(0xFF166534)
-                                : const Color(0xFF991B1B),
+                            color: fgColor,
                           ),
                         ),
                       ],
@@ -2196,130 +2978,13 @@ class _SummaryCard extends StatelessWidget {
             else
               Column(
                 children: settlementTransfers.map((transfer) {
-                  final amount = transfer.amount % 1 == 0
-                      ? transfer.amount.toStringAsFixed(0)
-                      : transfer.amount.toStringAsFixed(2);
-                  return Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
-                      ),
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isNarrow = constraints.maxWidth < 500;
-                        final message = Text(
-                          '${transfer.from} → ${transfer.to}: ₹$amount',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            height: 1.35,
-                          ),
-                        );
-                        final actions = <Widget>[
-                          if (onPayUpi != null) ...[
-                            TextButton(
-                              onPressed: () => onPayUpi!(transfer),
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.14,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: const Text(
-                                'Pay UPI',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          TextButton(
-                            onPressed: () => onSettle(transfer),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.14,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Settle Up',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ];
-                        final leadingIcon = Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            Icons.swap_horiz_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                        );
-
-                        if (isNarrow) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  leadingIcon,
-                                  const SizedBox(width: 10),
-                                  Expanded(child: message),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: actions,
-                              ),
-                            ],
-                          );
-                        }
-
-                        return Row(
-                          children: [
-                            leadingIcon,
-                            const SizedBox(width: 10),
-                            Expanded(child: message),
-                            ...actions,
-                          ],
-                        );
-                      },
-                    ),
+                  return _SettlementTransferRow(
+                    transfer: transfer,
+                    onMarkAsPaid: onMarkAsPaid,
+                    onConfirmReceived: onConfirmReceived,
+                    onPayUpi: onPayUpi,
+                    onDarkCard: true,
+                    isBusy: busyTransferKeys.contains(transfer.key),
                   );
                 }).toList(),
               ),
@@ -2406,7 +3071,9 @@ class _WhoPaysWhomCard extends StatelessWidget {
     required this.settlementTransfers,
     required this.balanceEntries,
     required this.isDark,
-    required this.onSettle,
+    required this.onMarkAsPaid,
+    required this.onConfirmReceived,
+    this.busyTransferKeys = const {},
     this.onPayUpi,
     this.onShareSummary,
   });
@@ -2414,7 +3081,9 @@ class _WhoPaysWhomCard extends StatelessWidget {
   final List<_SettlementTransfer> settlementTransfers;
   final List<MapEntry<String, double>> balanceEntries;
   final bool isDark;
-  final Future<void> Function(_SettlementTransfer transfer) onSettle;
+  final Future<void> Function(_SettlementTransfer transfer) onMarkAsPaid;
+  final Future<void> Function(_SettlementTransfer transfer) onConfirmReceived;
+  final Set<String> busyTransferKeys;
   final Future<void> Function(_SettlementTransfer transfer)? onPayUpi;
   final VoidCallback? onShareSummary;
 
@@ -2483,127 +3152,14 @@ class _WhoPaysWhomCard extends StatelessWidget {
           else
             Column(
               children: settlementTransfers.map((transfer) {
-                final amount = transfer.amount % 1 == 0
-                    ? transfer.amount.toStringAsFixed(0)
-                    : transfer.amount.toStringAsFixed(2);
-                return Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: theme.dividerColor),
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isNarrow = constraints.maxWidth < 500;
-                      final message = Text(
-                        '${transfer.from} → ${transfer.to}: ₹$amount',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                        ),
-                      );
-                      final actions = <Widget>[
-                        if (onPayUpi != null) ...[
-                          TextButton(
-                            onPressed: () => onPayUpi!(transfer),
-                            style: TextButton.styleFrom(
-                              foregroundColor: theme.colorScheme.primary,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Pay UPI',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        TextButton(
-                          onPressed: () => onSettle(transfer),
-                          style: TextButton.styleFrom(
-                            foregroundColor: theme.colorScheme.primary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: const Text(
-                            'Settle Up',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ];
-                      final leadingIcon = Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF134E4A)
-                              : const Color(0xFFE6F4F2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          Icons.swap_horiz_rounded,
-                          color: isDark
-                              ? const Color(0xFF5EEAD4)
-                              : const Color(0xFF0F766E),
-                          size: 18,
-                        ),
-                      );
-
-                      if (isNarrow) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                leadingIcon,
-                                const SizedBox(width: 10),
-                                Expanded(child: message),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: actions,
-                            ),
-                          ],
-                        );
-                      }
-
-                      return Row(
-                        children: [
-                          leadingIcon,
-                          const SizedBox(width: 10),
-                          Expanded(child: message),
-                          ...actions,
-                        ],
-                      );
-                    },
-                  ),
+                return _SettlementTransferRow(
+                  transfer: transfer,
+                  onMarkAsPaid: onMarkAsPaid,
+                  onConfirmReceived: onConfirmReceived,
+                  onPayUpi: onPayUpi,
+                  onDarkCard: false,
+                  isDark: isDark,
+                  isBusy: busyTransferKeys.contains(transfer.key),
                 );
               }).toList(),
             ),
